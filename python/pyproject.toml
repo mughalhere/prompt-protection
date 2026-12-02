@@ -20,6 +20,13 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://mughalhere.github.io/prompt-protection/"
+Repository = "https://github.com/mughalhere/prompt-protection"
+Documentation = "https://github.com/mughalhere/prompt-protection/blob/main/python/README.md"
+Issues = "https://github.com/mughalhere/prompt-protection/issues"
+Changelog = "https://github.com/mughalhere/prompt-protection/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 openai-agents = ["openai-agents>=0.8.0"]
 
