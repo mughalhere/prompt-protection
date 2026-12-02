@@ -23,15 +23,15 @@ find and judge the project first, then ships features that each reach a new grou
 3. Move the text-detection reference and advanced guard usage to [docs/REFERENCE.md](docs/REFERENCE.md)
    and [docs/GUARD.md](docs/GUARD.md). **Done.**
 4. Link the PyPI page back to this repo with `[project.urls]`. **Done.** It shows on the next PyPI release.
-5. Add a 10-second GIF of the live demo blocking an exfiltration call, under the title.
-6. Add a social-preview image in the repo settings.
+5. Add a 10-second GIF of the live demo blocking an exfiltration call, under the title ([#68](https://github.com/mughalhere/prompt-protection/issues/68)).
+6. Add a social-preview image in the repo settings ([#69](https://github.com/mughalhere/prompt-protection/issues/69)).
 7. Update the [alternatives page](https://mughalhere.github.io/prompt-protection/docs/alternatives.html):
-   LLM Guard and Rebuff are archived, and StackOne Defender is missing.
+   LLM Guard and Rebuff are archived, and StackOne Defender is missing ([#70](https://github.com/mughalhere/prompt-protection/issues/70)).
 
 ## Phase 1: Launch
 
-1. Show HN post, with a first comment that tells the story and links the benchmark and the limitations.
-2. Three Reddit posts, at least three days apart: r/LocalLLaMA, r/node and r/netsec. Each post is written for its audience.
+1. Show HN post, with a first comment that tells the story and links the benchmark and the limitations ([#71](https://github.com/mughalhere/prompt-protection/issues/71)).
+2. Three Reddit posts, at least three days apart: r/LocalLLaMA, r/node and r/netsec. Each post is written for its audience ([#72](https://github.com/mughalhere/prompt-protection/issues/72)).
 3. Measure referrers before each post and 48 hours after it, with `docs/promotion/measure.sh`.
 
 ## Phase 2: Features that reach new developers
@@ -40,12 +40,12 @@ Ranked by reach per hour of work. Each one ships with a release, a changelog ent
 
 | # | Feature | Who it reaches |
 |---|---|---|
-| F1 | **MCP guard proxy.** `npx prompt-protection-mcp proxy -- <server command>` wraps any MCP server and checks each tool call before it runs. | Claude Desktop, Cursor and Claude Code users, with no code to write |
-| F2 | **`scan-mcp` CLI and GitHub Action.** Runs `scanToolDefinition` over an `mcp.json` or a tool manifest. | Anyone who installs MCP servers. Listed on the GitHub Marketplace |
-| F3 | **Mastra adapter and Anthropic SDK tool-runner adapter.** | Two framework audiences with no adapter today |
-| F4 | **AgentDojo results**, run through the Python port. | Security readers who ask for a standard benchmark |
-| F5 | **Runnable examples** for the Vercel AI SDK, the OpenAI Agents SDK and LangChain.js, each with a StackBlitz link. | Developers who want to try it in one minute |
-| F6 | **Python parity:** spotlighting and canaries first, from the 4.5.0 deferred list. | Python agent developers |
+| [F1](https://github.com/mughalhere/prompt-protection/issues/73) | **MCP guard proxy.** `npx prompt-protection-mcp proxy -- <server command>` wraps any MCP server and checks each tool call before it runs. | Claude Desktop, Cursor and Claude Code users, with no code to write |
+| [F2](https://github.com/mughalhere/prompt-protection/issues/74) | **`scan-mcp` CLI and GitHub Action.** Runs `scanToolDefinition` over an `mcp.json` or a tool manifest. | Anyone who installs MCP servers. Listed on the GitHub Marketplace |
+| [F3](https://github.com/mughalhere/prompt-protection/issues/75) | **Mastra adapter and Anthropic SDK tool-runner adapter.** | Two framework audiences with no adapter today |
+| [F4](https://github.com/mughalhere/prompt-protection/issues/76) | **AgentDojo results**, run through the Python port. | Security readers who ask for a standard benchmark |
+| [F5](https://github.com/mughalhere/prompt-protection/issues/77) | **Runnable examples** for the Vercel AI SDK, the OpenAI Agents SDK and LangChain.js, each with a StackBlitz link. | Developers who want to try it in one minute |
+| [F6](https://github.com/mughalhere/prompt-protection/issues/78) | **Python parity:** spotlighting and canaries first, from the 4.5.0 deferred list. | Python agent developers |
 | F7 | **ATR loader fixes** ([#44](https://github.com/mughalhere/prompt-protection/issues/44)). | ATR adopters |
 
 Later, or sooner if users ask: `analyzeContent` for RAG and indirect injection, a streaming output scan, and non-English rules.
