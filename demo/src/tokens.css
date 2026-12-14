@@ -1,0 +1,21 @@
+:root {
+  --bg: #f6f4ef;
+  --surface: #ece8df;
+  --ink: #1c1e22;
+  --muted: #585d66;
+  --accent: #b8401f;
+  --accent-on-code: #e8724f;
+  --border: #d6d0c4;
+  --border-strong: #85806f;
+  --code-bg: #1c1e22;
+  --code-text: #ece8df;
+  --safe: #1f6b3a;
+  --low: #566b12;
+  --warn: #7a5200;
+  --danger: #a3201f;
+  --critical: #8a1730;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  --font-display: 'IBM Plex Mono', var(--font-mono);
+  --radius: 4px;
+}

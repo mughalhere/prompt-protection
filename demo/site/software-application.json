@@ -1,0 +1,25 @@
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "prompt-protection",
+  "applicationCategory": "DeveloperApplication",
+  "applicationSubCategory": "Security Library",
+  "operatingSystem": "Node.js, Browser",
+  "description": "Tool-call guard for JavaScript and TypeScript AI agents. It tracks which data came from untrusted tool results and blocks tool calls that would send that data to the network, email, a shell, files or payments. Fails closed. Zero runtime dependencies.",
+  "url": "https://mughalhere.github.io/prompt-protection/",
+  "downloadUrl": "https://www.npmjs.com/package/prompt-protection",
+  "codeRepository": "https://github.com/mughalhere/prompt-protection",
+  "programmingLanguage": "TypeScript",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "mughalhere",
+    "url": "https://github.com/mughalhere"
+  }
+}

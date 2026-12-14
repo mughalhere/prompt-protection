@@ -2,11 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sitePlugin } from './site/plugin.ts';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), sitePlugin({ repoRoot: resolve(__dirname, '..'), demoRoot: __dirname })],
   resolve: {
     alias: {
       'prompt-protection/react': resolve(

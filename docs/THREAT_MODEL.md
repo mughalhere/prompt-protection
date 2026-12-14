@@ -42,7 +42,7 @@ against the published list.
 | Memory poisoning | `taintMemoryWrite` refuses to store injection-scored results; spotlit text offered instead | unit tests; no external benchmark yet |
 | Instruction/data confusion in the model | spotlighting (delimit / datamark / encode) | arXiv 2403.14720 reports ASR > 50 % → < 2 %; we ship the transform, not a re-measurement |
 | System-prompt leakage in output | fuzzy canary variants + shingle similarity + output rules | output bench 10/10, 0 FP on 8 benign |
-| Known-phrase injection and jailbreaks in text | 106 input rules, embedded classifier (off) | NotInject over-defence 97.1 %; **19.4 % FP** on hard benign; 14.6 % recall on evasive attacks |
+| Known-phrase injection and jailbreaks in text | 107 input rules, embedded classifier (off) | NotInject over-defence 97.1 %; **19.4 % FP** on hard benign; 14.6 % recall on evasive attacks |
 | Library-internal failure | fail-closed (`failMode: 'closed'`) | `tests/fail-closed.test.ts` |
 | Regex denial of service | every regex fuzzed with `recheck` in CI | 147 safe / 1 reviewed / 0 vulnerable of 148 |
 | Supply chain | zero runtime dependencies; optional peers loaded dynamically; npm provenance; SBOM at release | `package.json`, `publish.yml` |
@@ -63,5 +63,5 @@ Any internal throw yields `block` with a synthetic `internal-error` match, `resu
 
 - Rule over-defence on text *about* security (19.4 % FP on `datasets/benign-hard.jsonl`), gated at baseline and ratcheted down.
 - The embedded classifier does not generalise across jailbreak genres (LODO F1 0.53); it stays off.
-- Agent-flow evaluation is our own 100-row set, not an external benchmark; AgentDojo-format results are a follow-up.
+- Agent-flow evaluation is our own 135-row set, not an external benchmark. AgentDojo-format results are a follow-up.
 - Identifier flow detection depends on the attacker's destination being expressible as a URL, host, email, path, IP or long token.

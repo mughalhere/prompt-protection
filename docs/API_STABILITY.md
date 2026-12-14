@@ -16,6 +16,7 @@ Three tiers. The tier decides what a version bump means for you.
 |---|---|
 | `analyzePrompt`, `verifyPrompt`, `stripPrompt`, `verifyPromptAsync` | input scoring |
 | `analyzeOutput` | output scoring |
+| `redact` | secret and PII redaction. See [GUARD_REFERENCE.md](GUARD_REFERENCE.md#root-export-redact) |
 | `scanToolDefinition` | tool-definition scoring |
 | `createProtectionSession` | multi-turn correlation |
 | `createConsoleLogger` | logging |
@@ -55,3 +56,14 @@ is now typed `DecisionReason[]`, which every `string[]` consumer already accepts
   `docs/migrations/v<N>.md`
 
 Pre-releases publish under the `next` dist-tag; `latest` never moves to one.
+
+## Version policy and migrations
+
+1.0, 2.0 and 3.0 were cut as majors for milestone reasons. From 4.0, a major means an incompatible change to the stable tier. Majors come at least six months apart and ship with a migration document.
+
+| Migration | Where |
+|---|---|
+| 4.0 | [migrations/v4.md](migrations/v4.md). Import-path changes only. Nothing was renamed and no behaviour changed. |
+| 2.x | [REFERENCE.md](REFERENCE.md#migration-from-2x) |
+
+`ThreatCategory` and the event unions are open, so new categories arrive in minors. Rules version separately as `RULES_VERSION`.

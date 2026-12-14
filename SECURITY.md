@@ -8,7 +8,7 @@ Actions are three-way (`allow` / `flag` / `block`; the guard adds `requiresConfi
 
 ## Failure semantics
 
-The library **fails closed**. Any internal throw: a rule, a policy, a sink resolver, a classifier adapter, yields `block` with a synthetic `internal-error` match and `result.error` set, and the logged event carries the error. `failMode: 'open'` opts a call into pass-through with the error still reported. A throwing logger never changes a verdict. Details and a comparison table are in the README under "Failure semantics".
+The library **fails closed**. Any internal throw yields `block` with a synthetic `internal-error` match and `result.error` set. That covers a throwing rule, policy, sink resolver or classifier adapter, and the logged event carries the error. `failMode: 'open'` opts a call into pass-through with the error still reported. A throwing logger never changes a verdict. Details and a comparison table are in [docs/GUARD.md](docs/GUARD.md#failure-semantics).
 
 ## Regular-expression safety
 
