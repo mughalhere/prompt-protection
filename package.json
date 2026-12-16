@@ -384,6 +384,16 @@
     "prompt-protection-mcp": "./dist/mcp/bin.cjs"
   },
   "overrides": {
-    "esbuild": "^0.28.1"
+    "esbuild": "^0.28.1",
+    "tar": "^8.0.2",
+    "cross-spawn": "^7.1.1",
+    "hono": "^4.13.16",
+    "@hono/node-server": "^2.1.6",
+    "cacache": {
+      "glob": "^14.0.6"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
