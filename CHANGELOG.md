@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+Documentation only. No change to the published API, rules or behaviour.
+
+### Changed
+- README is now guard-first and short: install line, one runnable quickstart, a "choose your path"
+  table and a tiered integrations list. The comparison, benchmark, datasets, limitations, FAQ, Python
+  and migration sections moved to `docs/`.
+- Fixed stale facts: the rule count is 107 input rules (98 in seven input categories and 9 tool-poisoning)
+  plus 21 output rules, `/spotlight` is stable, the root entry does not export `createGuard`, and the
+  agent-flows set has 135 rows.
+
+### Added
+- `docs/GUARD_REFERENCE.md`: every guard method, all 19 `createGuard` options, presets, reason codes and
+  the root `redact` export.
+- `docs/README.md` (index), `docs/ARCHITECTURE.md`, `docs/INTEGRATIONS.md`, `docs/BENCHMARKS.md`,
+  `docs/COMPARISON.md`, `docs/FAQ.md` and `docs/LIMITATIONS.md`.
+- `llms.txt` rewritten to the llmstxt.org format.
+- `npm run docs:check` verifies Markdown links and anchors, version claims, `llms.txt` names and docs
+  index coverage.
+
 ## [4.5.0] - 2026-11-27
 
 A native Python package of the `/guard` entry. The npm package is unchanged. Additive, and the Python

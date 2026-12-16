@@ -5,6 +5,26 @@ Exact parity is claimed for the published golden corpus only.
 
 This page covers Unicode drift, custom rules, non-finite scores, `canonical_json`, tool-result text and logging. It gives the Python and JS differences in those areas, and why.
 
+## Install and quickstart
+
+```bash
+pip install prompt-protection
+```
+
+Import it as `prompt_protection`. The package is Preview tier and has no runtime dependencies. It needs Python 3.10 or later. CI tests Python 3.10 to 3.13, a range set on 2026-11-23. Its version moves in lockstep with the npm package.
+
+It has parity with the JS 4.5 minor and gives identical decisions on the published corpus. The API is synchronous. Results are dataclasses with snake_case fields. Each result has a `to_dict()` that emits the JS camelCase keys.
+
+The quickstart, with its expected output, is in [python/README.md](../python/README.md#quickstart). It calls `analyze_prompt`, then `create_guard`, `taint` and `check_tool_call`.
+
+Not yet ported, and planned for a later minor:
+
+- the ML classifier, spotlighting, canaries and ATR
+- the OTel and audit entries
+- EdDSA envelopes, `analyze_output` and `emit_output_log`
+
+A Python `open()` of an EdDSA envelope fails closed with `unknown-kid`.
+
 ## Unicode drift
 
 Python `unicodedata` can differ from Node ICU across Unicode versions. This affects `NFKC` normalization and `str.lower()`.

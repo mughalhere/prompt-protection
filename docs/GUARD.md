@@ -1,6 +1,6 @@
 # Guard: advanced usage
 
-The [README quickstart](../README.md#60-second-agent-quickstart) covers the basic loop. This page covers the rest of the guard: memory, sub-agents, approvals, pinning, budgets, presets and signed envelopes, plus standards, observability, policy-as-code, failure semantics and runtime support.
+The [README quickstart](../README.md#quickstart) covers the basic loop. [GUARD_REFERENCE.md](GUARD_REFERENCE.md) lists every method and option. This page covers the rest of the guard: memory, sub-agents, approvals, pinning, budgets, presets and signed envelopes. It also covers standards, observability, policy-as-code, failure semantics and runtime support.
 
 ## Taint across memory, sub-agents and approvals
 

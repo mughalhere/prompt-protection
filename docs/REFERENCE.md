@@ -1,6 +1,6 @@
 # Text detection reference
 
-Full API for the text-detection component: `verifyPrompt`, `analyzePrompt`, `analyzeOutput`, options, categories, custom rules, middleware, adapters, MCP and tuning. The tool-call guard is in the [README](../README.md) and [GUARD.md](GUARD.md).
+Full API for the text-detection component: `verifyPrompt`, `analyzePrompt`, `analyzeOutput`, options, categories, custom rules, middleware, adapters, MCP and tuning. The tool-call guard is in the [README](../README.md), [GUARD_REFERENCE.md](GUARD_REFERENCE.md) and [GUARD.md](GUARD.md).
 
 ## API
 
@@ -455,7 +455,9 @@ Ships an MCP server so an agent can scan its own inputs, tool definitions, and o
 }
 ```
 
-Seven tools. `scan_prompt`, `scan_tool_definition` and `scan_output` scan text. `register_source` and `check_tool_call` put the [tool-call guard](../README.md#architecture) behind MCP, so a client can label an untrusted tool result and then ask whether a proposed call is safe; `check_tool_call` also accepts inline `sources` for a stateless check. `spotlight_text` and `detect_canary` expose the marking and leak-detection helpers. Verdicts carry rule ids and policy names, never the matched text.
+Seven tools. `scan_prompt`, `scan_tool_definition` and `scan_output` scan text. `register_source` and `check_tool_call` put the [tool-call guard](ARCHITECTURE.md) behind MCP. A client can label an untrusted tool result and then ask whether a proposed call is safe. `check_tool_call` also accepts inline `sources` for a stateless check.
+
+`spotlight_text` and `detect_canary` expose the marking and leak-detection helpers. Verdicts carry rule ids and policy names, never the matched text.
 
 Embed it in your own server via `createProtectionMcpServer()` from `prompt-protection/mcp`. The server is listed in the [MCP registry](https://registry.modelcontextprotocol.io) as `io.github.mughalhere/prompt-protection`.
 
@@ -517,7 +519,7 @@ Works without a bundler in modern browsers:
 2. **URL-decode**: handle `%20`-style encoding
 3. **Base64-decode**: detect and decode embedded base64 segments (≥ 20 chars)
 4. **Homoglyph substitution**: `0→o`, `1→i`, `@→a`, `$→s`, Cyrillic look-alikes, etc.
-5. **Pattern match**: 106 regexes across 8 input threat categories (+ 21 output rules)
+5. **Pattern match**: 107 regexes across 8 input threat categories, including `tool-poisoning` (+ 21 output rules)
 6. **Score**: `100 × (1 − e^(−raw/15))` with 25% diminishing returns for repeated same-rule hits
 7. **Threshold**: score ≥ 35 → malicious
 
@@ -529,6 +531,6 @@ Works without a bundler in modern browsers:
 - `analyzePrompt` verdicts are unchanged by default (`ml: 'off'`). Opt into the classifier with `{ ml: 'escalate' }`.
 - `ThreatCategory` gains `'data-flow'`; `ProtectionEvent.type` gains `tool-call.blocked | tool-call.flagged | tool-call.allowed` and `direction` gains `'tool-call'`: add cases to exhaustive switches.
 - `AnalysisResult.ml?` and `OutputAnalysisResult.canary?` are new optional fields; `analyzeOutput` accepts `canary` and `systemPrompt`.
-- New subpaths: `prompt-protection/guard`, `/spotlight`, `/canary`, `/ml`, `/lite`. Root exports gain `createGuard`, `spotlight`, `createCanary`, `mlClassifier`, `analyzePromptWith`, `normalize`.
+- New subpaths: `prompt-protection/guard`, `/spotlight`, `/canary`, `/ml`, `/lite`. The 3.x root entry also re-exported `spotlight`, `createCanary`, `mlClassifier`, `analyzePromptWith` and `normalize`. From 4.0 they live on `/spotlight`, `/canary`, `/ml` and `/internal`, and the root entry no longer exports them. `createGuard` is on `/guard` only. See [migrations/v4.md](migrations/v4.md).
 - MCP server is 3.0.0 with `register_source`, `check_tool_call`, `spotlight_text`, `detect_canary`. Vercel middleware accepts `guard` and `onBlock`.
 - Tool names starting `http_` now classify as `network` sinks.
