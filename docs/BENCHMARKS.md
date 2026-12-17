@@ -135,9 +135,9 @@ The embedded model ships for transparency, not for use. It is trained on Apache 
 | Guard `checkToolCall`, p99 over the agent-flows rows | 0.29 ms in the committed run | `bench/results.json` (`agentFlows.p99ms`) |
 | Guard CI gate | 5.4 ms, twice the 4.0 baseline of 2.67 ms | `bench/run.mjs` |
 | Classifier, p99 | 0.11 to 0.21 ms on the non-wild sets | `bench/results.json` (`modes.ml`) |
-| Core bundle, gzipped | 68 KB, weights included | `bench/results.json` (`size`) |
-| `lite` bundle, gzipped | 23 KB | `bench/results.json` (`size`) |
-| `guard` bundle, gzipped | 80 KB. CI gate 87 KB | `bench/results.json` and `bench/run.mjs` |
+| Core bundle, gzipped | 70 KB, weights included | `bench/results.json` (`size`) |
+| `lite` bundle, gzipped | 24 KB | `bench/results.json` (`size`) |
+| `guard` bundle, gzipped | 82 KB. CI gate 87 KB | `bench/results.json` and `bench/run.mjs` |
 
 The guard latency method is the per-row minimum of 5 passes after a warm-up pass. The 4.5.0 README also stated that a check stays under 50 ms with 64 registered sources of 3 KB each. `bench/results.json` does not record that case.
 

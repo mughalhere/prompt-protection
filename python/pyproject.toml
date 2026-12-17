@@ -12,7 +12,8 @@ license = "MIT"
 license-files = ["LICENSE"]
 keywords = [
     "prompt-injection", "agent-security", "tool-call-guard", "taint-tracking", "camel", "mcp-security",
-    "indirect-prompt-injection", "llm-security", "ai-agents", "openai-agents", "guardrails",
+    "indirect-prompt-injection", "llm-security", "ai-agents", "openai-agents", "guardrails", "fail-closed",
+    "provenance",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",

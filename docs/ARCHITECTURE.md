@@ -65,7 +65,7 @@ Text detection is a component. It scores a string when you have text but no tool
 - **Rules.** `ALL_RULES` holds 107 rules across 8 input categories: 98 in seven input categories and 9 in `tool-poisoning`. `OUTPUT_RULES` holds 21 more for model output. The counts come from `prompt-protection/internal`.
 - **Scoring.** `100 × (1 − e^(−raw/15))`, with 25% diminishing returns for repeated hits of one rule. A score of 35 or more blocks by default.
 - **Classifier.** An embedded 33 KB int8 n-gram classifier lives on `prompt-protection/ml`. It is preview tier and off by default. [BENCHMARKS.md](BENCHMARKS.md) says why.
-- **Lite entry.** `prompt-protection/lite` is the rules-only entry. It is 23 KB gzipped.
+- **Lite entry.** `prompt-protection/lite` is the rules-only entry. It is 24 KB gzipped.
 
 The full text API is in [REFERENCE.md](REFERENCE.md).
 
