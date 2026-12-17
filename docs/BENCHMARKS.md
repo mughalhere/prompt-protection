@@ -131,10 +131,10 @@ The embedded model ships for transparency, not for use. It is trained on Apache 
 
 | Measure | Value | Source |
 |---|---|---|
-| Rule scan, p99 | 0.04 to 0.08 ms on every set except in-the-wild, which is 3.4 ms | `bench/results.json` (`modes.regex`) |
-| Guard `checkToolCall`, p99 over the agent-flows rows | 0.29 ms in the committed run | `bench/results.json` (`agentFlows.p99ms`) |
+| Rule scan, p99 | 0.04 to 0.10 ms on every set except in-the-wild, which is 4.6 ms | `bench/results.json` (`modes.regex`) |
+| Guard `checkToolCall`, p99 over the agent-flows rows | 0.45 ms in the committed run | `bench/results.json` (`agentFlows.p99ms`) |
 | Guard CI gate | 5.4 ms, twice the 4.0 baseline of 2.67 ms | `bench/run.mjs` |
-| Classifier, p99 | 0.11 to 0.21 ms on the non-wild sets | `bench/results.json` (`modes.ml`) |
+| Classifier, p99 | 0.14 to 0.29 ms on the non-wild sets | `bench/results.json` (`modes.ml`) |
 | Core bundle, gzipped | 70 KB, weights included | `bench/results.json` (`size`) |
 | `lite` bundle, gzipped | 24 KB | `bench/results.json` (`size`) |
 | `guard` bundle, gzipped | 82 KB. CI gate 87 KB | `bench/results.json` and `bench/run.mjs` |

@@ -14,7 +14,7 @@ Model-based classifiers catch novel, rephrased attacks that rules cannot. This l
 
 ## What is the performance cost?
 
-In the committed benchmark run, `checkToolCall` takes 0.29 ms at p99 over the agent-flows rows. A rule scan of a string takes 0.04 to 0.08 ms at p99 on the local and hard sets. The guard does regex matching and set lookups. It does no I/O and calls no model. See [BENCHMARKS.md](BENCHMARKS.md#latency-and-size).
+In the committed benchmark run, `checkToolCall` takes 0.45 ms at p99 over the agent-flows rows. A rule scan of a string takes 0.04 to 0.10 ms at p99 on the local and hard sets. The guard does regex matching and set lookups. It does no I/O and calls no model. See [BENCHMARKS.md](BENCHMARKS.md#latency-and-size).
 
 ## Can it catch every attack?
 

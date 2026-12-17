@@ -6,7 +6,7 @@
 
 prompt-protection is a tool-call guard for TypeScript agents on the Vercel AI SDK, OpenAI Agents and LangChain.js. It tracks which values came from emails, web pages and other tool results. When one of them becomes the recipient, URL or body of a send, pay or exec call, the guard blocks the call or routes it to your approval step, such as the AI SDK's `toolApproval`.
 
-It uses no model and no network, has zero runtime dependencies, and fails closed. A check takes about 0.3 ms at p99 on the [agent-flows benchmark](https://github.com/mughalhere/prompt-protection/blob/main/docs/BENCHMARKS.md). It runs in Node 20 or later, Bun, Deno, edge runtimes and the browser.
+It uses no model and no network, has zero runtime dependencies, and fails closed. A check takes about 0.5 ms at p99 on the [agent-flows benchmark](https://github.com/mughalhere/prompt-protection/blob/main/docs/BENCHMARKS.md). It runs in Node 20 or later, Bun, Deno, edge runtimes and the browser.
 
 It is not a prompt-injection detector and it does not make an agent safe. Replaying AgentDojo's tasks (609 attack episodes, 97 legitimate tasks, no model) with an approval handler wired, it stops or escalates 85% to 91% of worst-case injected calls. Used only to decide when to ask, it interrupts 41% of legitimate tasks, against 63% for approval on every send. [Numbers, misses and method](https://github.com/mughalhere/prompt-protection/blob/main/docs/BENCHMARKS.md#agentdojo-ground-truth-replay-independent).
 
