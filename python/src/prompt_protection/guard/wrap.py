@@ -1,5 +1,6 @@
 """Wrap tools so each ``execute`` is checked, run and tainted (twin of src/guard/wrap.ts)."""
 
+import contextlib
 import inspect
 import secrets
 import time
@@ -15,10 +16,32 @@ __all__ = ["WrapHooks", "wrap_tools"]
 
 @dataclass(frozen=True)
 class WrapHooks:
-    """The two guard operations ``wrap_tools`` needs: decide a call, and taint a result."""
+    """The guard operations ``wrap_tools`` needs: decide a call, taint a result, and optionally confirm a call.
+
+    Without ``confirm``, a call that requires confirmation is blocked (CAP-14).
+    """
 
     check: Callable[[ToolCall], GuardDecision]
     taint: Callable[[str, object, str], object]
+    confirm: Callable[[GuardDecision, ToolCall], bool] | None = None
+
+
+def _confirmed(decision: GuardDecision, call: ToolCall, hooks: WrapHooks) -> None:
+    """Return when the confirmer approves with the literal ``True``, else raise (CAP-14)."""
+    if hooks.confirm is None:
+        raise ToolCallBlockedError(decision)
+    try:
+        verdict: object = hooks.confirm(decision, call)
+    except Exception as err:
+        raise ToolCallBlockedError(decision) from err
+    if inspect.isawaitable(verdict):
+        if inspect.iscoroutine(verdict):
+            verdict.close()
+        raise TypeError(
+            f'prompt-protection: on_confirm for tool "{call.tool_name}" returned an awaitable, wrap_tools is sync-only'
+        )
+    if verdict is not True:
+        raise ToolCallBlockedError(decision)
 
 
 def _call_id_of(options: Mapping[str, object]) -> str | None:
@@ -29,15 +52,24 @@ def _call_id_of(options: Mapping[str, object]) -> str | None:
 def _wrap_one(name: str, execute: Callable[..., Any], hooks: WrapHooks) -> Callable[..., Any]:
     def wrapped(input: Any, **options: Any) -> Any:
         call_id = _call_id_of(options)
-        decision = hooks.check(ToolCall(tool_name=name, args=input, tool_call_id=call_id))
+        call = ToolCall(tool_name=name, args=input, tool_call_id=call_id)
+        decision = hooks.check(call)
         if decision.action == "block":
             raise ToolCallBlockedError(decision)
-        result = execute(input, **options)
+        if decision.requires_confirmation:
+            _confirmed(decision, call, hooks)
+        source_id = call_id if call_id is not None else f"{name}:{time.time_ns() // 1_000_000}:{secrets.token_hex(3)}"
+        try:
+            result = execute(input, **options)
+        except Exception as err:
+            # The framework shows the model this message, and the far side of the tool can write it.
+            with contextlib.suppress(Exception):
+                hooks.taint(name, str(err), source_id)
+            raise
         if inspect.isawaitable(result):
             if inspect.iscoroutine(result):
                 result.close()
             raise TypeError(f'prompt-protection: tool "{name}" returned an awaitable, wrap_tools is sync-only')
-        source_id = call_id if call_id is not None else f"{name}:{time.time_ns() // 1_000_000}:{secrets.token_hex(3)}"
         hooks.taint(name, result, source_id)
         return result
 

@@ -6,7 +6,7 @@ Each integration wraps the same guard. Create the guard once with `createGuard` 
 |---|---|---|---|
 | Any tool loop | `prompt-protection/guard` | Stable | none |
 | Vercel AI SDK language-model middleware | `prompt-protection/adapters/vercel` | Stable | `ai` |
-| Vercel AI SDK guardrail | `prompt-protection/adapters/vercel-guardrail` | Preview | `ai` 6 or later |
+| Vercel AI SDK guardrail | `prompt-protection/adapters/vercel-guardrail` | Preview | `ai` 7 or later for `toolApproval` and `onToolExecutionEnd`. `prepareStep` also works on `ai` 5 and 6 |
 | OpenAI Agents SDK | `prompt-protection/adapters/openai-agents` | Preview | `@openai/agents` 0.18 or later |
 | LangChain.js | `prompt-protection/adapters/langchain` | Preview | `langchain` and `@langchain/core` 1.0 or later |
 | MCP server | `prompt-protection/mcp`, binary `prompt-protection-mcp` | Stable | `@modelcontextprotocol/sdk` |
@@ -18,6 +18,8 @@ Each integration wraps the same guard. Create the guard once with `createGuard` 
 
 Every peer dependency is optional. The tiers come from [API_STABILITY.md](API_STABILITY.md). The peer ranges come from `package.json`.
 
+Runnable examples for the Vercel AI SDK, LangChain.js, the OpenAI Agents SDK (Python) and Claude Agent SDK hooks are in [`examples/`](../examples/README.md). They run offline with a scripted model.
+
 ## Any tool loop
 
 ```ts
@@ -28,7 +30,7 @@ const decision = guard.checkToolCall({ toolName: 'http_post', args: { url } });
 // decision.action: 'allow' | 'flag' | 'block'. decision.requiresConfirmation: true when a human should approve.
 ```
 
-Or wrap the tools: `guard.wrapTools(tools)` checks, runs and taints for you. A blocked call throws `ToolCallBlockedError`.
+Or wrap the tools: `guard.wrapTools(tools)` checks, runs and taints for you. A blocked call throws `ToolCallBlockedError`. So does a call that requires confirmation, unless an approver cleared it. Pass `guard.wrapTools(tools, { onConfirm })` to ask your user in code.
 
 ## Vercel AI SDK
 
@@ -38,12 +40,12 @@ import { generateText } from 'ai';
 const result = await generateText({
   model,
   tools: guard.wrapTools(tools),              // check, execute, taint the result
-  toolApproval: guard.vercelToolApproval(),   // block gives denied, confirm gives user-approval
+  toolApproval: guard.vercelToolApproval(),   // block gives denied, confirm gives user-approval and records it for wrapTools
   prompt: userMessage,
 });
 ```
 
-`toolApproval` needs `ai` 6 or later. For the preview guardrail adapter, one call returns every hook:
+`toolApproval` needs `ai` 7 or later. On `ai` 5 or 6 no approval is recorded, so pass `onConfirm` to `guard.wrapTools` instead. `guard.wrapTools` itself works on `ai` 5 and later. For the preview guardrail adapter, one call returns every hook:
 
 ```ts
 import { protect } from 'prompt-protection/adapters/vercel-guardrail';

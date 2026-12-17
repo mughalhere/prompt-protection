@@ -2,7 +2,7 @@
 
 Provenance-tracked, fail-closed tool-call guard for Python agents. It is the Python port of the [`prompt-protection`](https://www.npmjs.com/package/prompt-protection) npm package.
 
-The package is a Preview tier release with no runtime dependencies. It has parity with the JS 4.5 minor and gives identical decisions on the published corpus.
+The package is a Preview tier release with no runtime dependencies. It has parity with the JS 4.6 minor and gives identical decisions on the published corpus.
 
 ## Install
 
@@ -68,7 +68,7 @@ protected = protect(guard, fail_mode="closed", score_input=True)
 
 ## Version policy
 
-Versions are lockstep with the npm package. The Python package has parity with JS minor 4.5.
+Versions are lockstep with the npm package. The Python package has parity with JS minor 4.6.
 
 One stable `v*` tag publishes both npm and PyPI. A pre-release tag publishes npm only. A Python-only fix ships in the next shared patch, and npm republishes unchanged.
 

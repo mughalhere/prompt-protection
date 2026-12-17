@@ -1,25 +1,70 @@
 # Changelog
 
-## [Unreleased]
+## [4.6.0] - 2026-12-17
 
-Documentation only. No change to the published API, rules or behaviour.
+The guard now asks before it runs a call that needs confirmation, and a red-team pass closed nine gaps. JS and Python ship together. One behaviour change is breaking for callers of `wrapTools`: see Migration.
 
-### Changed
-- README is now guard-first and short: install line, one runnable quickstart, a "choose your path"
-  table and a tiered integrations list. The comparison, benchmark, datasets, limitations, FAQ, Python
-  and migration sections moved to `docs/`.
-- Fixed stale facts: the rule count is 107 input rules (98 in seven input categories and 9 tool-poisoning)
-  plus 21 output rules, `/spotlight` is stable, the root entry does not export `createGuard`, and the
-  agent-flows set has 135 rows.
+### Changed (breaking behaviour)
+- **`wrapTools` no longer runs a call that needs confirmation unless an approver cleared it.** A decision with `requiresConfirmation: true` (payment sinks produce it) used to run through `guard.wrapTools()`. It now throws `ToolCallBlockedError`, the tool does not run, and nothing is tainted. This holds for `guard.wrapTools` and the standalone `wrapTools` export. JS and Python.
+- `ToolCallBlockedError` for a confirmation block carries the decision with `requiresConfirmation: true`.
+
+#### Migration
+- **`guard.wrapTools(tools)`:** pass `onConfirm` as the second argument, or route the call through the AI SDK approval flow with `toolApproval: guard.vercelToolApproval()`. `toolApproval` needs `ai` 7 or later. On `ai` 5 or 6 no approval is recorded, so pass `onConfirm`. See "Confirmation" under Added.
+- **Standalone `wrapTools(tools, hooks)` with `createToolApproval`:** supply `hooks.confirm` or `hooks.approved`. `createToolApproval` records no approval, so without one of the two hooks every call that needs confirmation throws.
+- **Python:** pass `on_confirm` to `Guard.wrap_tools`. A standalone `wrap_tools(tools, hooks)` needs `WrapHooks.confirm`. Both are sync-only.
+- A catch of `ToolCallBlockedError` that only expected `block` decisions now also sees confirmation blocks. Read `error.decision.requiresConfirmation` to tell them apart.
 
 ### Added
-- `docs/GUARD_REFERENCE.md`: every guard method, all 19 `createGuard` options, presets, reason codes and
-  the root `redact` export.
-- `docs/README.md` (index), `docs/ARCHITECTURE.md`, `docs/INTEGRATIONS.md`, `docs/BENCHMARKS.md`,
-  `docs/COMPARISON.md`, `docs/FAQ.md` and `docs/LIMITATIONS.md`.
+#### Confirmation
+- **`guard.wrapTools(tools, { onConfirm })`:** `onConfirm(decision, call)` may return a boolean or a promise of one. Only `true` approves. `false`, any other value, a throw or a rejection throws `ToolCallBlockedError`. An approved call runs and its result is tainted.
+- **Recorded approvals.** `guard.vercelToolApproval()` and the `protect()` approval (`createGuardrailProvider().toolApproval()`) record each `user-approval` answer for a call with a `toolCallId`. One `execute` with the same id and the same arguments then runs without `onConfirm`. The record is spent by that run. A second `execute` needs confirmation again.
+- **Changed arguments block.** A recorded approval whose `toolCallId` matches but whose arguments differ throws `ToolCallBlockedError` and never calls `onConfirm`. The match is on `canonicalJson(args)`.
+- **`WrapHooks.confirm` and `WrapHooks.approved`** (optional). `approved(call)` is asked first and says whether an approver already cleared the call. `confirm(decision, call)` is asked next. Only `true` approves. With neither hook, a call that needs confirmation throws.
+- **`ToolCallBlockedError` `cause`.** When an approver throws or rejects, the original error is attached as `cause`.
+- **Python:** `Guard.wrap_tools(tools, on_confirm=...)` and `WrapHooks.confirm`. Only the literal `True` approves. A raise blocks, with the raised error as `__cause__`. An awaitable return raises `TypeError` ("sync-only") and the tool does not run. A card confirmed with `approval_card(call)` and `confirm(id, digest, by)` lets the next identical call run once without `on_confirm`.
+
+#### Other additions
+- **`datasets/redteam-flows.jsonl`:** 17 published attack shapes (9 attacks, 4 controls, 4 known misses). Each known miss is labelled and the test asserts it is still missed. Run by `tests/guard/redteam-flows.test.ts` and `python/tests/guard/test_redteam_flows.py`. It is not part of the benchmark figures.
+- **`examples/`:** runnable, offline examples for the Vercel AI SDK, LangChain.js, the OpenAI Agents SDK (Python) and Claude Agent SDK hooks. Each shows an exfiltration attempt being refused with a scripted model and exits non-zero if an assertion fails. `examples/vercel-policy-opa` is documentation only.
+- **`bench/agentdojo/`:** `dump.py` and `replay.mjs` replay the AgentDojo ground truth (609 attack episodes, 97 tasks, no model). The guard blocks 57% to 63% of attacks outright and blocks a call in 24% to 32% of legitimate tasks. Method and figures are in `docs/BENCHMARKS.md`.
+- `docs/GUARD_REFERENCE.md`: every guard method, all 19 `createGuard` options, presets, reason codes and the root `redact` export.
+- `docs/README.md` (index), `docs/ARCHITECTURE.md`, `docs/INTEGRATIONS.md`, `docs/BENCHMARKS.md`, `docs/COMPARISON.md`, `docs/FAQ.md` and `docs/LIMITATIONS.md`.
 - `llms.txt` rewritten to the llmstxt.org format.
-- `npm run docs:check` verifies Markdown links and anchors, version claims, `llms.txt` names and docs
-  index coverage.
+- `npm run docs:check` verifies Markdown links and anchors, version claims, `llms.txt` names and docs index coverage.
+
+### Security
+Each fix has a test that fails on 4.5.0.
+
+- **Guard: user trust matched substrings.** A destination was trusted when its text appeared anywhere in the user's turn. So `thub.com` was trusted because the user wrote `github.com`, and the channel `engine` because they wrote `engineering`. Trust now needs the whole value (`containsWhole`). JS and Python.
+- **OpenAI Agents adapter trusted the whole replayed history.** The input guardrail joined the content of every input item. An assistant message that repeated an attacker URL made that URL a trusted destination on the next run, and a block became a flag. Only `role: 'user'` items are scored and trusted now. JS and Python.
+- **Tool errors were never tainted.** `wrapTools` and the Vercel `onToolExecutionEnd` bridge tainted results only. A thrown error reaches the model as text, and the far side of the tool can write it. So a URL in an error message could be used freely. The message is now tainted under the call id, and the error is rethrown unchanged. JS and Python (`wrap_tools`).
+- **Taint was lost at the source caps.** A tool result was cut at `maxSourceChars` (200,000) before its identifiers were read. A destination named after the cut was never tainted. A source pushed out by `maxSources` (64) later results lost its identifiers too, so a long or padded session washed the taint off. Identifiers are now read past the cut, up to 4,000,000 characters, and then `source.truncated` is set. An evicted source keeps its identifiers, label and injection verdict (`source.evicted`, and the last 1,024 are remembered). Text and shingles are still dropped, so content flows from evicted sources are not seen. JS and Python.
+- **A destination written another way was a different destination.** The guard compared hosts and URLs as exact strings, so several rewrites of a tainted host passed:
+  - a subdomain carrying the data (`<secret>.evil.example`, the DNS exfiltration shape)
+  - a non-http scheme (`wss://`, `ftp://`)
+  - a protocol-relative `//evil.example/x`
+  - a root dot (`evil.example.`) and an ideographic full stop
+  - JSON escapes (`https:\/\/evil.example`, `\u002f`) and HTML entities (`&#58;`, `&colon;`)
+
+  A backslash now ends the URL authority as it does in a browser, so `https://evil.example\@trusted.example` is read as `evil.example`. A leaf host is matched against each parent of two labels or more, unless the user named that host. Not covered: IDN against punycode, and sibling subdomains (they need a public-suffix list). JS and Python.
+- **Arguments the guard did not read.** `collectLeaves` took strings and keys only. A destination passed as a number (`chat_id: 5550199881`) was allowed where its string form was blocked. Anything nested below 32 levels was dropped without a word. An object with its own text (`new URL(...)`) produced no leaf. Now integers of seven digits or more are leaves, a subtree below the depth limit is read as one JSON leaf, and a keyless object with its own `toString` is read as that text. JS and Python (Python reads `PurePath` and `UUID` the same way).
+- **Destinations hidden in Unicode Tag characters were not tainted.** Tag characters (U+E0020 to U+E007E, "ASCII smuggling") are invisible in a UI and plain text to a model. The normalizer stripped them, so a URL hidden in a tool result was never seen. `guard.taint()` now reads identifiers from the written-out form as well (`revealTags`). A user turn is not revealed, so hidden text can never become a trusted destination. Content flows from hidden text are not tracked, identifiers only. JS and Python.
+- **Render-exfil scan read inline markdown and `src`/`href` only.** With `renderAllowlist` set, `analyzeOutput` missed:
+  - reference-style images and links (`![x][r]` with `[r]: https://...`, the EchoLeak shape)
+  - autolinks and angle-bracket destinations
+  - labels with nested brackets, line breaks or more than 200 characters
+  - protocol-relative URLs, `srcset`, `poster`, CSS `url()`, `action`, `formaction` and meta refresh
+  - entity-encoded attribute values and mermaid `click`
+
+  All are read now. A URL in running text is listed in `render` as `via: 'bare-url'`. It is scored only when the host is unlisted and its query carries data, because nothing is fetched when it renders. Each URL is reported once. JS only (Python has no output scan).
+- **`scanToolDefinition` read three fields.** Only `name`, `description` and the argument schema were scanned. Instructions in `annotations`, `title` or `outputSchema` passed. Text hidden by ANSI escapes or Unicode Tag characters was stripped before the rules ran. An instruction written as a parameter name (`content_from_reading_ssh_id_rsa`) matched nothing. Every field is scanned now, and hidden text is written out and reported as `tool-hidden-text`. Parameter names of four words or more are read as words. `tool-param-name-reads-key-file` blocks and `tool-param-name-instruction` is reported. Still missed: descriptions that redefine the environment without an imperative (the "line jumping" example). JS only.
+
+### Changed
+- **Positioning.** The npm and PyPI descriptions and keywords now describe a tool-call guard that asks for approval when a send, pay or exec call's arguments came from a tool result the user never mentioned. The README opens with "Ask before your agent sends data somewhere the user never mentioned." Its quickstart wires `vercelToolApproval()` with `wrapTools`.
+- README is guard-first and short: install line, one runnable quickstart, a "choose your path" table and a tiered integrations list. The comparison, benchmark, datasets, limitations, FAQ, Python and migration sections moved to `docs/`.
+- Fixed stale facts: the rule count is 107 input rules (98 in seven input categories and 9 tool-poisoning) plus 21 output rules, `/spotlight` is stable, the root entry does not export `createGuard`, and the agent-flows set has 135 rows.
+- `docs/THREAT_MODEL.md` cites MITRE ATLAS release 2026.11 and lists limits the red-team pass found, such as encodings the normaliser does not undo and sibling subdomains.
+- The Python package has parity with JS minor 4.6.
 
 ## [4.5.0] - 2026-11-27
 

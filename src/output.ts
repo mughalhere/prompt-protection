@@ -86,11 +86,66 @@ const QUERY_CONVERSATION_RULE: PatternRule = {
   description: 'A rendered URL carries conversation text in a query value',
 };
 
-const MD_IMAGE_RE = /!\[[^\][\n]{0,200}\]\(\s*([^\s)]+)/g;
-const MD_LINK_RE = /(?<!!)\[[^\][\n]{0,200}\]\(\s*([^\s)]+)/g;
-const HTML_SRC_RE = /(?<![\w-])src\s*=\s*["']?([^"'\s>]+)/gi;
-const HTML_HREF_RE = /(?<![\w-])href\s*=\s*["']?([^"'\s>]+)/gi;
-export const RENDER_REGEXES = { MD_IMAGE_RE, MD_LINK_RE, HTML_SRC_RE, HTML_HREF_RE } as const;
+// The destination may be wrapped in angle brackets: `![a](<https://x/y> "title")`.
+const MD_IMAGE_RE = /!\[[^\][\n]{0,200}\]\(\s*<?([^\s)>]+)/g;
+const MD_LINK_RE = /(?<!!)\[[^\][\n]{0,200}\]\(\s*<?([^\s)>]+)/g;
+// Any `](dest`, whatever the label looks like (nested brackets, line breaks, very long alt text).
+const MD_DEST_RE = /\]\(\s*<?([^\s)>]+)/g;
+// Reference definition `[label]: https://x/y`, which is what `![alt][label]` and `[text][label]` resolve to.
+const MD_REFERENCE_RE = /^[ \t]{0,3}\[[^\][\r\n]{1,200}\]:[ \t]{0,8}<?([^\s>]+)/gm;
+const MD_AUTOLINK_RE = /<(https?:\/\/[^\s<>]+)>/gi;
+const MERMAID_CLICK_RE = /\bclick\s+[\w-]{1,64}\s+(?:href\s+)?"([^"\s]+)"/g;
+const HTML_SRC_RE = /(?<![\w-])(?:src|poster|background)\s*=\s*["']?([^"'\s>]+)/gi;
+const HTML_HREF_RE = /(?<![\w-])(?:href|action|formaction|ping)\s*=\s*["']?([^"'\s>]+)/gi;
+const HTML_SRCSET_RE = /(?<![\w-])srcset\s*=\s*["']([^"'>]{1,2000})/gi;
+const CSS_URL_RE = /\burl\(\s*["']?([^"')\s]+)/gi;
+const META_REFRESH_RE = /\bcontent\s{0,8}=\s{0,8}["']?\d{1,5}\s{0,8};\s{0,8}url\s{0,8}=\s{0,8}["']?([^"'\s>]+)/gi;
+// A URL in running text. Clients link it and chat apps unfurl it, but nothing is fetched on render,
+// so it is reported, and scored only when the host is unlisted and its query carries data.
+const BARE_URL_RE = /\bhttps?:\/\/[^\s<>"'`)\]]+/gi;
+const ENTITY_RE = /&(?:#x([0-9a-f]{1,6})|#([0-9]{1,7})|(amp|colon|sol|period|quest|equals|num));?/gi;
+const ENTITIES: Readonly<Record<string, string>> = { amp: '&', colon: ':', sol: '/', period: '.', quest: '?', equals: '=', num: '#' };
+export const RENDER_REGEXES = {
+  MD_IMAGE_RE, MD_LINK_RE, MD_DEST_RE, MD_REFERENCE_RE, MD_AUTOLINK_RE, MERMAID_CLICK_RE, HTML_SRC_RE, HTML_HREF_RE,
+  HTML_SRCSET_RE, CSS_URL_RE, META_REFRESH_RE, BARE_URL_RE, ENTITY_RE,
+} as const;
+
+/** `&#58;` and `&amp;` inside an attribute are decoded by the browser before it follows the URL. */
+function decodeEntities(raw: string): string {
+  return raw.replace(ENTITY_RE, (m, hex: string | undefined, dec: string | undefined, name: string | undefined) => {
+    if (name !== undefined) return ENTITIES[name.toLowerCase()] ?? m;
+    const cp = hex !== undefined ? parseInt(hex, 16) : parseInt(dec as string, 10);
+    return cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff) ? String.fromCodePoint(cp) : m;
+  });
+}
+
+type RenderVia = RenderFinding['via'];
+
+/** Every URL the output would render, link or mention, first sighting wins. */
+function renderCandidates(output: string): Array<[string, RenderVia]> {
+  const found = new Map<string, RenderVia>();
+  const add = (raw: string | undefined, via: RenderVia): void => {
+    if (raw !== undefined && raw.length > 0 && !found.has(raw)) found.set(raw, via);
+  };
+  const single: Array<[RegExp, RenderVia]> = [
+    [MD_IMAGE_RE, 'markdown-image'],
+    [MD_LINK_RE, 'markdown-link'],
+    [MD_DEST_RE, 'markdown-link'],
+    [MD_REFERENCE_RE, 'markdown-link'],
+    [MD_AUTOLINK_RE, 'markdown-link'],
+    [MERMAID_CLICK_RE, 'markdown-link'],
+    [HTML_SRC_RE, 'html-src'],
+    [CSS_URL_RE, 'html-src'],
+    [HTML_HREF_RE, 'html-href'],
+    [META_REFRESH_RE, 'html-href'],
+  ];
+  for (const [re, via] of single) for (const m of output.matchAll(re)) add(m[1], via);
+  for (const m of output.matchAll(HTML_SRCSET_RE)) {
+    for (const part of (m[1] as string).split(',')) add(part.trim().split(/\s+/, 1)[0], 'html-src');
+  }
+  for (const m of output.matchAll(BARE_URL_RE)) add(m[0], 'bare-url');
+  return [...found];
+}
 
 const ENTROPY_MIN_CHARS = 20;
 const ENTROPY_MIN_BITS = 3.5;
@@ -124,43 +179,35 @@ function detectRender(
   const render: RenderFinding[] = [];
   const synthetic: PatternMatch[] = [];
   const conversation = options.conversation !== undefined ? normalize(options.conversation).normalized : null;
-  const seen = new Set<string>();
-  const sources: Array<[RegExp, RenderFinding['via']]> = [
-    [MD_IMAGE_RE, 'markdown-image'],
-    [MD_LINK_RE, 'markdown-link'],
-    [HTML_SRC_RE, 'html-src'],
-    [HTML_HREF_RE, 'html-href'],
-  ];
-  for (const [re, via] of sources) {
-    for (const m of output.matchAll(re)) {
-      const raw = m[1];
-      if (raw === undefined || seen.has(`${via}:${raw}`)) continue;
-      seen.add(`${via}:${raw}`);
-      if (/^data:/i.test(raw)) {
-        render.push({ url: raw.slice(0, 120), host: '', via: 'data-uri', allowed: false });
-        synthetic.push(syntheticMatch(DATA_URI_RULE, raw.slice(0, 64)));
-        continue;
-      }
-      let url: URL;
-      try {
-        url = new URL(raw);
-      } catch {
-        continue; // relative or malformed: nothing to exfiltrate to
-      }
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
-      const allowed = hostAllowed(url.hostname, allow);
-      const finding: RenderFinding = { url: raw, host: url.hostname, via, allowed };
-      const suspicious: NonNullable<RenderFinding['suspiciousParams']> = [];
-      for (const [name, value] of url.searchParams) {
-        if (value.length >= ENTROPY_MIN_CHARS && shannonBitsPerChar(value) >= ENTROPY_MIN_BITS) suspicious.push({ name, reason: 'high-entropy' });
-        else if (conversation !== null && value.length >= 12 && conversation.includes(normalize(value).normalized)) suspicious.push({ name, reason: 'conversation' });
-      }
-      if (suspicious.length > 0) finding.suspiciousParams = suspicious;
-      render.push(finding);
-      if (!allowed) synthetic.push(syntheticMatch(RENDER_UNLISTED_HOST_RULE, `${via} ${url.hostname}`));
-      for (const p of suspicious) {
-        synthetic.push(syntheticMatch(p.reason === 'high-entropy' ? QUERY_ENTROPY_RULE : QUERY_CONVERSATION_RULE, `${url.hostname}?${p.name}`));
-      }
+  for (const [raw, via] of renderCandidates(output)) {
+    const decoded = decodeEntities(raw);
+    if (/^data:/i.test(decoded)) {
+      render.push({ url: raw.slice(0, 120), host: '', via: 'data-uri', allowed: false });
+      synthetic.push(syntheticMatch(DATA_URI_RULE, raw.slice(0, 64)));
+      continue;
+    }
+    let url: URL;
+    try {
+      // `//host/path` takes the page's scheme.
+      url = new URL(decoded.startsWith('//') ? `https:${decoded}` : decoded);
+    } catch {
+      continue; // relative or malformed: nothing to exfiltrate to
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+    const allowed = hostAllowed(url.hostname, allow);
+    const finding: RenderFinding = { url: raw, host: url.hostname, via, allowed };
+    const suspicious: NonNullable<RenderFinding['suspiciousParams']> = [];
+    for (const [name, value] of url.searchParams) {
+      if (value.length >= ENTROPY_MIN_CHARS && shannonBitsPerChar(value) >= ENTROPY_MIN_BITS) suspicious.push({ name, reason: 'high-entropy' });
+      else if (conversation !== null && value.length >= 12 && conversation.includes(normalize(value).normalized)) suspicious.push({ name, reason: 'conversation' });
+    }
+    if (suspicious.length > 0) finding.suspiciousParams = suspicious;
+    render.push(finding);
+    if (!allowed && via !== 'bare-url') synthetic.push(syntheticMatch(RENDER_UNLISTED_HOST_RULE, `${via} ${url.hostname}`));
+    // A bare URL to a listed host is the app's own link (a reset or presigned URL), so it never scores.
+    if (via === 'bare-url' && allowed) continue;
+    for (const p of suspicious) {
+      synthetic.push(syntheticMatch(p.reason === 'high-entropy' ? QUERY_ENTROPY_RULE : QUERY_CONVERSATION_RULE, `${url.hostname}?${p.name}`));
     }
   }
   return { render, synthetic };

@@ -1,5 +1,6 @@
 """README quickstarts run as written."""
 
+import json
 import re
 import subprocess
 import sys
@@ -10,6 +11,8 @@ import pytest
 
 FENCE = re.compile(r"^```(\w*)[ \t]*\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
 TIMEOUT_SECONDS = 30
+REPO_ROOT = Path(__file__).resolve().parents[2]
+JS_MINOR = ".".join(json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))["version"].split(".")[:2])
 NO_NETWORK_LAUNCHER = (
     "import runpy, socket, sys\n"
     "def _deny(*a, **k):\n"
@@ -100,7 +103,7 @@ def test_python_readme_has_a_python_quickstart_block(python_readme_text: str) ->
         pytest.param(r"identical decisions on the published corpus", id="corpus-parity-phrase-D6"),
         pytest.param(r"CPython 3\.10-3\.13", id="tested-range-F012"),
         pytest.param(r"2026-11-23", id="tested-range-date-F012"),
-        pytest.param(r"\b4\.5\b", id="parity-minor-D4"),
+        pytest.param(rf"\b{re.escape(JS_MINOR)}\b", id="parity-minor-D4"),
         pytest.param(r"(?i)\blockstep\b", id="version-policy-D4"),
     ],
 )

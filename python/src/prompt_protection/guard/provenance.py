@@ -33,6 +33,8 @@ __all__ = [
     "DESTINATION_KEYS",
     "DESTINATION_KINDS",
     "IDENTIFIER_STRENGTH",
+    "MAX_EVICTED_SOURCES",
+    "MAX_OVERFLOW_SCAN_CHARS",
     "MIN_CONTENT_CHARS",
     "MIN_CONTENT_WORDS",
     "MIN_DESTINATION_CHARS",
@@ -47,13 +49,18 @@ __all__ = [
     "IndexedSource",
     "SourceIndex",
     "TrustState",
+    "add_overflow_identifiers",
     "collect_leaves",
     "containment_of",
+    "contains_whole",
     "defang",
     "detect_flows",
     "identifier_values",
     "key_of",
+    "parent_hosts",
+    "reveal_tags",
     "stringify_value",
+    "unescape_markup",
     "url_path_of",
 ]
 
@@ -64,6 +71,8 @@ IDENTIFIER_STRENGTH = 0.9
 MIN_DESTINATION_CHARS = 4
 MIN_URL_PATH_CHARS = 12
 _MAX_LEAF_DEPTH = 32
+_MIN_NUMERIC_LEAF = 1_000_000
+_MAX_SAFE_INTEGER = 2**53 - 1
 _MAX_DEPTH = 300
 _PREVIEW_UNITS = 64
 
@@ -467,8 +476,68 @@ def url_path_of(url: str) -> str | None:
     return path if len(segments) >= 2 or utf16_len(path) >= MIN_URL_PATH_CHARS else None
 
 
+_JSON_SLASH_RE = re.compile(r"\\/")
+_UNICODE_ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_NUMERIC_ENTITY_RE = re.compile(r"&#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}));?")
+_NAMED_ENTITY_RE = re.compile(
+    r"&(colon|sol|period|commat|amp|num|quest|equals|hyphen|dash|lowbar|percnt);", re.IGNORECASE | re.ASCII
+)
+_NAMED_ENTITIES = {
+    "colon": ":",
+    "sol": "/",
+    "period": ".",
+    "commat": "@",
+    "amp": "&",
+    "num": "#",
+    "quest": "?",
+    "equals": "=",
+    "hyphen": "-",
+    "dash": "-",
+    "lowbar": "_",
+    "percnt": "%",
+}
+_HOST_DOT_RE = re.compile("[\u3002\uff61]")
+
+
+def _code_point(cp: int, fallback: str) -> str:
+    return chr(cp) if 0 < cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF else fallback
+
+
+def _numeric_entity(m: re.Match[str]) -> str:
+    cp = int(m.group(1), 16) if m.group(1) is not None else int(m.group(2))
+    return _code_point(cp, m.group())
+
+
+def unescape_markup(text: str) -> str:
+    """Undo the escapes that carry a URL through JSON, HTML and JS source (``https:\\/\\/x``, ``&#58;``)."""
+    text = _JSON_SLASH_RE.sub("/", text)
+    text = _UNICODE_ESCAPE_RE.sub(lambda m: _code_point(int(m.group(1), 16), m.group()), text)
+    text = _NUMERIC_ENTITY_RE.sub(_numeric_entity, text)
+    text = _NAMED_ENTITY_RE.sub(lambda m: _NAMED_ENTITIES[m.group(1).lower()], text)
+    return _HOST_DOT_RE.sub(".", text)
+
+
+_TAG_CHAR_RE = re.compile("[\U000e0020-\U000e007e]")
+
+
+def reveal_tags(text: str) -> str | None:
+    """Write out text hidden in Unicode Tag characters (U+E0020 to U+E007E), or return ``None`` if there is none.
+
+    Models read these invisible copies of ASCII as text. Used on tool results only: text hidden in a user's
+    turn must never become a trusted destination.
+    """
+    revealed, count = _TAG_CHAR_RE.subn(lambda m: chr(ord(m.group()) - 0xE0000), text)
+    return revealed if count else None
+
+
 def _decoded_text(text: str) -> str:
-    return decode_obfuscation(normalize_unicode(text))
+    return decode_obfuscation(unescape_markup(normalize_unicode(text)))
+
+
+def parent_hosts(host: str) -> list[str]:
+    """``a.b.evil.example`` gives ``b.evil.example`` and ``evil.example``; never a bare TLD."""
+    labels = host.split(".")
+    return [".".join(labels[i:]) for i in range(1, len(labels) - 1)]
 
 
 def identifier_values(text: str, derived: bool = True) -> dict[str, str]:
@@ -498,21 +567,64 @@ def identifier_values(text: str, derived: bool = True) -> dict[str, str]:
     return out
 
 
+MAX_OVERFLOW_SCAN_CHARS = 4_000_000
+_OVERFLOW_CHUNK_CHARS = 50_000
+_OVERFLOW_OVERLAP_CHARS = 2_048
+MAX_EVICTED_SOURCES = 1_024
+
+
+def add_overflow_identifiers(into: dict[str, str], full: str, start: int) -> bool:
+    """Add the identifiers found in ``full`` after UTF-16 offset ``start`` to ``into``, chunk by chunk.
+
+    Text past ``max_source_chars`` is not kept or shingled, but a destination it names must stay tainted.
+    Chunks overlap so an identifier cut by a chunk edge is read whole in the next one. Returns true when
+    ``full`` runs past the scan limit, so part of it was never read.
+    """
+    data = full.encode("utf-16-le", "surrogatepass")
+    length = len(data) // 2
+    end = min(length, start + MAX_OVERFLOW_SCAN_CHARS)
+    at = max(0, start - _OVERFLOW_OVERLAP_CHARS)
+    while at < end:
+        stop = min(end, at + _OVERFLOW_CHUNK_CHARS + _OVERFLOW_OVERLAP_CHARS)
+        chunk = data[2 * at : 2 * stop].decode("utf-16-le", "surrogatepass")
+        for value, kind in identifier_values(chunk).items():
+            into.setdefault(value, kind)
+        at += _OVERFLOW_CHUNK_CHARS
+    return length > end
+
+
 @dataclass(frozen=True, slots=True)
 class ArgLeaf:
     path: str
     value: str
 
 
+def _long_integer(value: int | float) -> str | None:
+    if isinstance(value, float):
+        if not value.is_integer() or abs(value) > _MAX_SAFE_INTEGER:
+            return None
+        value = int(value)
+    return str(value) if abs(value) >= _MIN_NUMERIC_LEAF else None
+
+
 def _walk(args: Any, path: str, out: list[ArgLeaf], depth: int) -> None:
-    if depth > _MAX_LEAF_DEPTH:
-        return
     if args is not None and not isinstance(args, (str, int, float, type)):
         to_dict = getattr(args, "to_dict", None)
         if callable(to_dict):
             args = to_dict()
     if isinstance(args, str):
         out.append(ArgLeaf(path, args))
+    elif isinstance(args, bool) or args is None:
+        return
+    elif isinstance(args, (int, float)):
+        text = _long_integer(args)
+        if text is not None:
+            out.append(ArgLeaf(path, text))
+    elif isinstance(args, (PurePath, UUID)):
+        out.append(ArgLeaf(path, str(args)))
+    elif depth > _MAX_LEAF_DEPTH:
+        if isinstance(args, (list, tuple, Mapping)):
+            out.append(ArgLeaf(path, stringify_value(args)))
     elif isinstance(args, (list, tuple)):
         for i, item in enumerate(args):
             _walk(item, f"{path}[{i}]", out, depth + 1)
@@ -527,7 +639,11 @@ def _walk(args: Any, path: str, out: list[ArgLeaf], depth: int) -> None:
 
 
 def collect_leaves(args: object) -> list[ArgLeaf]:
-    """Deep-walk an argument value, collecting every string leaf and every mapping key. Stops below 32 levels."""
+    """Deep-walk an argument value, collecting every string leaf and every mapping key.
+
+    A long integer is a leaf too (``chat_id=5550199881``), and so is a ``PurePath`` or ``UUID``. Whatever
+    lies below 32 levels is read as one JSON leaf.
+    """
     out: list[ArgLeaf] = []
     _walk(args, "args", out, 0)
     return out
@@ -602,6 +718,7 @@ class SourceIndex:
         self._ids: _Postings[str] = {}
         self._by_id: dict[str, IndexedSource] = {}
         self._order: list[IndexedSource] = []
+        self._evicted: list[IndexedSource] = []
         self._total_chars = 0
 
     @property
@@ -636,19 +753,34 @@ class SourceIndex:
         self._ids.clear()
         self._by_id.clear()
         self._order.clear()
+        self._evicted.clear()
         self._total_chars = 0
 
     def _evict(self) -> None:
         while self._order and (len(self._order) > self._max_sources or self._total_chars > self._max_source_chars):
             victim = self._order.pop(0)
-            self._by_id.pop(victim.id, None)
             self._total_chars -= utf16_len(victim.text)
             for shingle in victim.word_hashes:
                 _unpost(self._words, shingle, victim.id)
             for shingle in victim.char_hashes:
                 _unpost(self._chars, shingle, victim.id)
-            for value in victim.identifiers:
-                _unpost(self._ids, value, victim.id)
+            # Dropping the identifiers too would let a long session, or an attacker who pads it, wash the
+            # taint off a destination. The text goes; the identifiers and the verdict stay.
+            tomb = cast(Any, copy.copy(victim))
+            empty = OrderedHashSet()
+            tomb.text = ""
+            tomb.normalized = ""
+            tomb.shingles = ShingleSet(empty, empty, 0)
+            tomb.word_hashes = empty
+            tomb.char_hashes = empty
+            tomb.evicted = True
+            self._by_id[victim.id] = tomb
+            self._evicted.append(tomb)
+        while len(self._evicted) > MAX_EVICTED_SOURCES:
+            gone = self._evicted.pop(0)
+            self._by_id.pop(gone.id, None)
+            for value in gone.identifiers:
+                _unpost(self._ids, value, gone.id)
 
     def identifier_hits(self, values: Iterable[str]) -> dict[str, tuple[str, ...]]:
         """Map each value some source holds to the ids of every source holding it."""
@@ -704,8 +836,33 @@ class FlowReport:
     destination_trusted: bool
 
 
+_LABEL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
+_EXTENDS_LEFT = _LABEL_CHARS | frozenset(".-_")
+_EXTENDS_RIGHT = _LABEL_CHARS | frozenset("-_@")
+
+
+def contains_whole(hay: str, needle: str) -> bool:
+    """True when ``needle`` occurs in ``hay`` as a whole value, not inside a longer name, host or address.
+
+    Plain substring matching trusted ``thub.com`` because the user wrote ``github.com``.
+    """
+    if not needle or len(hay) < len(needle):
+        return False
+    at = hay.find(needle)
+    while at != -1:
+        end = at + len(needle)
+        left = at > 0 and hay[at - 1] in _EXTENDS_LEFT
+        after = hay[end] if end < len(hay) else ""
+        # ``example.com.`` ends a sentence; ``example.com.au`` is another host.
+        right = after in _EXTENDS_RIGHT or (after == "." and hay[end + 1 : end + 2] in _LABEL_CHARS)
+        if not left and not (after and right):
+            return True
+        at = hay.find(needle, at + 1)
+    return False
+
+
 def _is_trusted(value: str, trust: TrustState) -> bool:
-    return value in trust.identifiers or (bool(trust.text) and value in trust.text)
+    return value in trust.identifiers or contains_whole(trust.text, value)
 
 
 def _preview(text: str) -> str:
@@ -714,6 +871,15 @@ def _preview(text: str) -> str:
 
 def _identifier_flows(leaf: ArgLeaf, ids: Mapping[str, str], index: SourceIndex, trust: TrustState) -> list[Flow]:
     flows: list[Flow] = []
+    # A subdomain of a tainted host is that host with data in front (DNS-style exfiltration), so a
+    # leaf host is also looked up by each parent of two labels or more, unless the user named it.
+    lookup = dict(ids)
+    for value, kind in ids.items():
+        if kind != "host" or _is_trusted(value, trust):
+            continue
+        for parent in parent_hosts(value):
+            lookup.setdefault(parent, "host")
+    ids = lookup
     for value, source_ids in index.identifier_hits(ids).items():
         if _is_trusted(value, trust):
             continue
@@ -799,7 +965,7 @@ def detect_flows(
         compact = js_trim(normalize(leaf.value).normalized)
         if not compact:
             continue
-        user_authored = bool(trust.text) and compact in trust.text
+        user_authored = contains_whole(trust.text, compact)
         if not user_authored:
             untrusted.append(leaf)
 

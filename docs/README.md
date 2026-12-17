@@ -8,6 +8,7 @@ Find the page for what you want to do. The [main README](../README.md) has the i
 |---|---|
 | Install the package and block my first unsafe tool call | [README quickstart](../README.md#quickstart) |
 | Wire the guard into the Vercel AI SDK, OpenAI Agents SDK, LangChain.js or MCP | [INTEGRATIONS.md](INTEGRATIONS.md) |
+| Run an example that needs no API key | [examples/README.md](../examples/README.md) |
 | Look up a guard method, a `createGuard` option, a preset or a reason code | [GUARD_REFERENCE.md](GUARD_REFERENCE.md) |
 | Carry taint through memory and sub-agents | [GUARD.md](GUARD.md#taint-across-memory-sub-agents-and-approvals) |
 | Show a human what they approve, and reject changed arguments | [GUARD.md](GUARD.md#taint-across-memory-sub-agents-and-approvals) |

@@ -441,6 +441,7 @@ const result = scanToolDefinition({
 ```
 
 Accepts both the OpenAI (`parameters`) and MCP / Anthropic (`inputSchema`) tool shapes.
+Pass the definition as the server sent it: every other field (`title`, `annotations`, `outputSchema`) is scanned too. Text hidden by ANSI escapes or Unicode Tag characters is written out before the rules run and reported as `tool-hidden-text`. Parameter names of four words or more are read as words, so `content_from_reading_ssh_id_rsa` is caught (`tool-param-name-reads-key-file`).
 
 ### MCP server
 

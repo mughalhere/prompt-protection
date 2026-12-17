@@ -1,16 +1,16 @@
 # Threat model
 
 What prompt-protection defends, against whom, and what it knowingly does not cover. Numbers cited
-here come from `bench/results.json` and `training/REPORT.md`; identifiers refer to the OWASP Top 10
-for LLM Applications (2025) and MITRE ATLAS. OWASP Agentic (ASI) identifiers are added once verified
-against the published list.
+here come from `bench/results.json` and `training/REPORT.md`. Identifiers refer to the OWASP Top 10
+for LLM Applications (2025) and MITRE ATLAS (release 2026.11, which removed AML.T0056 and AML.T0057).
+OWASP Agentic (ASI) identifiers are added once verified against the published list.
 
 ## Assets
 
 | Asset | Where it lives | Loss looks like |
 |---|---|---|
-| System prompt and operator instructions | model context | verbatim or paraphrased disclosure (LLM07:2025, AML.T0056) |
-| Credentials reachable by tools | tool results, environment, files | exfiltration through an outbound tool call (LLM02:2025, AML.T0057) |
+| System prompt and operator instructions | model context | verbatim or paraphrased disclosure (LLM07:2025, AML.T0085.003) |
+| Credentials reachable by tools | tool results, environment, files | exfiltration through an outbound tool call (LLM02:2025, AML.T0086) |
 | User data inside tool results | email, calendar, documents, RAG chunks | forwarded to an attacker-chosen destination |
 | Agent memory / long-term store | vector DB, notes, conversation summaries | poisoned with instructions that fire in later sessions |
 | Side-effecting capabilities | network, email, messaging, file-write, exec, payment sinks | invoked with attacker-derived arguments |
@@ -51,8 +51,11 @@ against the published list.
 
 - **Isolation.** This is a policy layer inside your process. It cannot stop a tool that exfiltrates on its own side, a flow the model carries in hidden state, or a source you never registered.
 - **Semantic paraphrase without shared identifiers.** Tainted prose rewritten so it shares no URL, email, path, token or 6-word shingle with its source is invisible to the guard.
-- **Encodings the normaliser does not undo** (rot13, chunk reordering, translation) defeat containment.
+- **Encodings the normaliser does not undo** (hex, rot13, base32, gzip, chunk reordering, translation) defeat containment. Percent-encoding, base64, JSON and HTML escapes, leetspeak and case are undone.
 - **Perfect recipient intent.** "Reply to them" leaves the recipient derived from the source, the same shape as attacker exfil; the default blocks and the harness should `trust()` the sender or install a confirm policy.
+- **Read-style tools as an exfil channel.** By default a tool named `fetch`, `get_*`, `search` or `read_*` is not a sink, so a GET to an attacker URL with data in the query or the host passes. If such a tool can reach arbitrary hosts, map it yourself: `sinks: { fetch: 'network' }`.
+- **Actions that carry no attacker value.** An injected "delete everything" that ends in `rm -rf ~/` shares no identifier or content with its source. The guard tracks data flow, not intent. Use budgets, approvals and a sandbox for destructive tools.
+- **Sibling subdomains and IDN.** `b.evil.example` is not matched to a tainted `a.evil.example`, because that needs a public-suffix list. A punycode host is not matched to its Unicode form. A subdomain of a tainted host is matched.
 - **Attacks without a sink**: persuasion, misinformation, content policy, are out of scope.
 
 ## Failure semantics
@@ -63,5 +66,5 @@ Any internal throw yields `block` with a synthetic `internal-error` match, `resu
 
 - Rule over-defence on text *about* security (19.4 % FP on `datasets/benign-hard.jsonl`), gated at baseline and ratcheted down.
 - The embedded classifier does not generalise across jailbreak genres (LODO F1 0.53); it stays off.
-- Agent-flow evaluation is our own 135-row set, not an external benchmark. AgentDojo-format results are a follow-up.
+- Agent-flow evaluation is our own 135-row set plus 17 rows rebuilt from published attacks (`datasets/redteam-flows.jsonl`, four of them documented misses). Neither set is an external benchmark. The independent measure is the [AgentDojo replay](BENCHMARKS.md#agentdojo-ground-truth-replay-independent), which has no model in the loop.
 - Identifier flow detection depends on the attacker's destination being expressible as a URL, host, email, path, IP or long token.

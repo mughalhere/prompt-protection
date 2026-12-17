@@ -1,0 +1,7 @@
+{
+  "name": "prompt-protection-example-vercel-ai-sdk",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node index.mjs" },
+  "dependencies": { "ai": "^7.0.93", "prompt-protection": "^4.5.0", "zod": "^4.5.4" }
+}

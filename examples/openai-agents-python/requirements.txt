@@ -1,0 +1,1 @@
+prompt-protection[openai-agents]>=4.5.0

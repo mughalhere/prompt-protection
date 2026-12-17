@@ -5,6 +5,8 @@
 import { RULES_VERSION } from '../patterns/version.js';
 import { digest } from '../utils/digest.js';
 import { EXEC_SINKS, EXFIL_SINKS } from '../guard/sinks.js';
+import { errorText } from '../guard/wrap.js';
+import { recordApproval } from '../guard/grants.js';
 import type { Guard, GuardDecision, SinkKind, WrappableTool } from '../guard/types.js';
 import type { Action, FailMode, FlowSummary } from '../types.js';
 
@@ -12,7 +14,8 @@ import type { Action, FailMode, FlowSummary } from '../types.js';
  * Reference composition for the Vercel AI SDK: the three-record shape proposed
  * in vercel/ai#13434 (pre-call decision, approval context, post-call receipt)
  * implemented on top of the provenance guard and bridged onto the public
- * `toolApproval`, `onToolExecutionEnd` and `prepareStep` hooks (ai >= 6).
+ * `toolApproval`, `onToolExecutionEnd` and `prepareStep` hooks. `toolApproval`
+ * and `onToolExecutionEnd` need `ai` 7 or later.
  * Enforcement rides `toolApproval`; `onToolExecutionStart` cannot deny (#15842).
  */
 
@@ -223,6 +226,10 @@ export function createGuardrailProvider(guard: Guard, options: GuardrailProvider
       const write = guard.taintMemoryWrite(input.toolName, input.output, { id: input.toolCallId });
       base.tainted = write.source.id;
     }
+    if (outcome === 'error') {
+      // A tool error is shown to the model like a result, and the far side of the tool can write it.
+      base.tainted = guard.taint(input.toolName, errorText(input.error), { id: input.toolCallId }).id;
+    }
     const receipt: GuardrailReceipt = { ...base, hash: await digest(base) };
     receipts.push(receipt);
     return receipt;
@@ -236,7 +243,9 @@ export function createGuardrailProvider(guard: Guard, options: GuardrailProvider
     afterToolCall,
     toolApproval: () => async ({ toolCall, messages }) => {
       const d = await beforeToolCall({ toolCallId: toolCall.toolCallId, toolName: toolCall.toolName, input: toolCall.input, ...(messages !== undefined ? { messages } : {}) });
-      return statusFor(d.guard);
+      const status = statusFor(d.guard);
+      if (typeof status !== 'string' && status.type === 'user-approval') recordApproval(guard, toolCall.toolCallId, toolCall.input);
+      return status;
     },
     onToolExecutionEnd: () => async ({ toolCall, toolOutput, toolExecutionMs }) => {
       await afterToolCall({

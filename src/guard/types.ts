@@ -54,7 +54,7 @@ export interface SourceInjection {
 export interface TaintedSource {
   id: string;
   tool: string;
-  /** Stringified tool result (truncated to `maxSourceChars`). */
+  /** Stringified tool result (truncated to `maxSourceChars`; identifiers are read past that). */
   text: string;
   normalized: string;
   shingles: ShingleSet;
@@ -68,6 +68,15 @@ export interface TaintedSource {
   label?: TrustLabel;
   /** Where the value came from (memory reads, handoffs, `derive`). */
   lineage?: LineageEdge[];
+  /** The result ran past the overflow scan limit, so its tail was never read for identifiers. */
+  truncated?: boolean;
+  /** Pushed out of the live window: text and shingles are gone, identifiers still correlate. */
+  evicted?: boolean;
+}
+
+export interface WrapToolsOptions {
+  /** Only `true`, or a promise resolving to `true`, approves. Anything else blocks the call. */
+  onConfirm?: (decision: GuardDecision, call: ToolCall) => boolean | Promise<boolean>;
 }
 
 export interface ToolCall {
@@ -257,8 +266,11 @@ export interface Guard {
   checkToolCall(call: ToolCall): GuardDecision;
   /** Locks the tool set for Plan-Then-Execute; `null` unlocks. */
   plan(allowedTools: readonly string[] | null): void;
-  /** Wraps `execute` so calls are checked first and results tainted after. */
-  wrapTools<T extends Record<string, WrappableTool>>(tools: T): T;
+  /**
+   * Wraps `execute` so calls are checked first and results tainted after. A call that requires
+   * confirmation runs only after an approval the AI SDK flow recorded, or `options.onConfirm`.
+   */
+  wrapTools<T extends Record<string, WrappableTool>>(tools: T, options?: WrapToolsOptions): T;
   /** Approval function for the Vercel AI SDK `toolApproval` option. */
   vercelToolApproval(): (input: ToolApprovalInput) => ToolApprovalOutcome;
   /**

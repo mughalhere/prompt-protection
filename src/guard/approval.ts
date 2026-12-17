@@ -87,6 +87,10 @@ export interface ApprovalStore {
   /** Spends an approved record after the call it covered passed. */
   consume(id: string): void;
   get(id: string): ApprovalRecord | undefined;
+  /** Records a `user-approval` answer for a call. Idempotent per `(toolCallId, canonicalArgs)`. */
+  grant(toolCallId: string, canonicalArgs: string): void;
+  /** Spends the grant for a call at execute. `mismatch` leaves the grants alone. */
+  claim(call: ToolCall, canonicalArgs: string): 'approved' | 'mismatch' | null;
   readonly size: number;
 }
 
@@ -99,6 +103,7 @@ export function createApprovalStore(options: ApprovalOptions = {}): ApprovalStor
   const now = options.now ?? Date.now;
   const records = new Map<string, ApprovalRecord>();
   const byCallId = new Map<string, string>();
+  const grants = new Map<string, { toolCallId: string; canonicalArgs: string; expiresAt: number }>();
 
   function evict(): void {
     while (records.size > max) {
@@ -164,6 +169,32 @@ export function createApprovalStore(options: ApprovalOptions = {}): ApprovalStor
     consume(id) {
       const rec = records.get(id);
       if (rec !== undefined) rec.usedAt = now();
+    },
+    grant(toolCallId, canonicalArgs) {
+      const at = now();
+      const key = `${toolCallId}\u0000${canonicalArgs}`;
+      const held = grants.get(key);
+      if (held !== undefined && at <= held.expiresAt) return;
+      grants.delete(key);
+      grants.set(key, { toolCallId, canonicalArgs, expiresAt: at + ttl });
+      while (grants.size > max) grants.delete(grants.keys().next().value as string);
+    },
+    claim(call, canonicalArgs) {
+      if (call.toolCallId === undefined) return null;
+      const at = now();
+      let mismatch = false;
+      for (const [key, held] of grants) {
+        if (held.toolCallId !== call.toolCallId) continue;
+        if (at > held.expiresAt) {
+          grants.delete(key);
+        } else if (held.canonicalArgs === canonicalArgs) {
+          grants.delete(key);
+          return 'approved';
+        } else {
+          mismatch = true;
+        }
+      }
+      return mismatch ? 'mismatch' : null;
     },
     get: (id) => records.get(id),
     get size() {

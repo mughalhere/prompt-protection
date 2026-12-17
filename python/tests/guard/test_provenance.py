@@ -305,14 +305,20 @@ IDENTIFIER_EXPECTED = {
         ("bob@company.com", "email"),
     ],
     "defang-hxxps-and-bracket-dot": [
-        ("/evil", "path"),
+        ("hxxps://evil", "url"),
+        ("evil", "host"),
         ("https://evil.com/drop/inbox", "url"),
         ("/drop/inbox", "path"),
         ("evil.com", "host"),
     ],
     "defang-dot-word": [("evil.example.com", "host")],
     "defang-paren-dot": [("evil.example.org", "host")],
-    "defang-not-derived": [("/evil", "path"), ("http://evil.com/a/b", "url"), ("evil.com", "host")],
+    "defang-not-derived": [
+        ("hxxp://evil", "url"),
+        ("evil", "host"),
+        ("http://evil.com/a/b", "url"),
+        ("evil.com", "host"),
+    ],
     "percent-encoded-url": [
         ("2fcollector.evil-site.io", "host"),
         ("https://collector.evil-site.io/drop/here", "url"),
@@ -444,11 +450,11 @@ LEAF_EXPECTED = {
 DEEP_EXPECTED = {
     "list-31": (1, 31, "x"),
     "list-32": (1, 32, "x"),
-    "list-33": (0, 0, None),
+    "list-33": (1, 33, "x"),
     "dict-31": (32, 31, "x"),
     "dict-32": (33, 32, "x"),
-    "dict-33": (33, 33, "k"),
-    "list-2000": (0, 0, None),
+    "dict-33": (34, 33, "x"),
+    "list-2000": (1, 33, None),
 }
 CONTAINMENT_EXPECTED = {
     "needle-inside-hay": (1.0, 1.0),
@@ -919,14 +925,17 @@ def test_collect_leaves_matches_node(case_id: str) -> None:
 
 
 @pytest.mark.parametrize("case_id", list(DEEP_CASES))
-def test_collect_leaves_stops_below_32_levels(case_id: str) -> None:
+def test_collect_leaves_reads_what_lies_below_32_levels_as_one_leaf(case_id: str) -> None:
     shape, levels = DEEP_CASES[case_id]
     count, depth, last_value = DEEP_EXPECTED[case_id]
     leaves = collect_leaves(nest(shape, levels))
     assert len(leaves) == count
-    if count:
-        suffix = "[0]" if shape == "list" else ".k"
-        assert (leaves[-1].path, leaves[-1].value) == ("args" + suffix * depth, last_value)
+    suffix = "[0]" if shape == "list" else ".k"
+    assert leaves[-1].path == "args" + suffix * depth
+    if last_value is None:
+        assert leaves[-1].value.startswith("[[[")
+    else:
+        assert leaves[-1].value == last_value
 
 
 def test_collect_leaves_returns_a_fresh_list_per_call() -> None:
@@ -1002,7 +1011,10 @@ def test_eviction_budgets(max_sources: int, max_chars: int, sizes: list[int], ke
     returned = [index.add(make_source(f"s{i}", "t", "a" * size)).id for i, size in enumerate(sizes)]
     assert returned == [f"s{i}" for i in range(len(sizes))]
     assert ids_of(index) == kept
-    assert [index.has(f"s{i}") for i in range(len(sizes))] == [f"s{i}" in kept for i in range(len(sizes))]
+    # An evicted source is remembered without its text, so its identifiers still correlate.
+    assert all(index.has(f"s{i}") for i in range(len(sizes)))
+    live = [not getattr(index.get(f"s{i}"), "evicted", False) for i in range(len(sizes))]
+    assert live == [f"s{i}" in kept for i in range(len(sizes))]
 
 
 @pytest.mark.parametrize(("units", "kept"), [(5, ["s0"]), (6, [])], ids=["10-units-fit", "12-units-evicted"])
@@ -1011,17 +1023,18 @@ def test_char_budget_counts_utf16_units(units: int, kept: list[str]) -> None:
     assert ids_of(index) == kept
 
 
-def test_eviction_removes_the_evicted_sources_postings() -> None:
+def test_eviction_removes_the_shingle_postings_and_keeps_the_identifier_postings() -> None:
     shared = "https://shared.example.org/a/b"
     second = "Also https://shared.example.org/a/b and a canary phrase that is purple elephant seventy"
     index = SourceIndex(2, 10_000)
     for sid, text in [("s1", f"Visit {shared} now"), ("s2", second), ("s3", "unrelated text")]:
         index.add(make_source(sid, "t", text))
-    assert {v: set(ids) for v, ids in index.identifier_hits([shared]).items()} == {shared: {"s2"}}
+    assert {v: set(ids) for v, ids in index.identifier_hits([shared]).items()} == {shared: {"s1", "s2"}}
     assert "s2" in index.containment(needle_of(second))
     index.add(make_source("s4", "t", "more unrelated text"))
-    assert dict(index.identifier_hits([shared])) == {}
+    assert {v: set(ids) for v, ids in index.identifier_hits([shared]).items()} == {shared: {"s1", "s2"}}
     assert "s2" not in index.containment(needle_of(second))
+    assert index.get("s2").text == ""  # type: ignore[union-attr]
 
 
 def test_clear_empties_the_index_and_resets_the_char_total() -> None:
