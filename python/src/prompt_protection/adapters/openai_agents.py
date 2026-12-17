@@ -71,9 +71,21 @@ def _item_text(item: object) -> str:
     return ""
 
 
+def _is_user_item(item: object) -> bool:
+    if item is None:
+        raise TypeError("Cannot read properties of null (reading 'role')")
+    return isinstance(item, Mapping) and item.get("role") == "user"
+
+
 def _text_of(prompt: str | Sequence[object]) -> str:
-    """The text of an agent input: a string, or the content of each message item joined by newlines."""
-    return prompt if isinstance(prompt, str) else "\n".join(_item_text(item) for item in prompt)
+    """The text the user typed: a string, or the content of each ``user`` item joined by newlines.
+
+    A replayed history also holds assistant messages and tool outputs. Those are not the user's words, so they
+    are never scored as the user turn or trusted.
+    """
+    if isinstance(prompt, str):
+        return prompt
+    return "\n".join(_item_text(item) for item in prompt if _is_user_item(item))
 
 
 class OpenAIAgentsProtected:

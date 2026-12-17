@@ -17,3 +17,4 @@ training/.venv/
 training/data/
 sbom.cdx.json
 training/hf_staging/
+bench/agentdojo/dojo-episodes.jsonl

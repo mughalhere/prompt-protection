@@ -182,6 +182,8 @@ class TaintedSource(JsResult):
     """A registered tool result. ``SourceIndex.add`` stores a copy and sets ``word_hashes`` and ``char_hashes``.
 
     ``unrenderable`` is true when some value in the result printed as a type marker, so its text is partial.
+    ``truncated`` is true when the result ran past the overflow scan limit. ``evicted`` is true once the source
+    left the live window: its text and shingles are gone, its identifiers still correlate.
     """
 
     id: str
@@ -196,7 +198,11 @@ class TaintedSource(JsResult):
     label: str | None = None
     lineage: Sequence[LineageEdgeLike] | None = None
     unrenderable: bool = False
-    _js_omit: ClassVar[frozenset[str]] = frozenset({"word_hashes", "char_hashes", "unrenderable"})
+    truncated: bool = False
+    evicted: bool = False
+    _js_omit: ClassVar[frozenset[str]] = frozenset(
+        {"word_hashes", "char_hashes", "unrenderable", "truncated", "evicted"}
+    )
     word_hashes: OrderedHashSet = field(init=False, repr=False, compare=False)
     char_hashes: OrderedHashSet = field(init=False, repr=False, compare=False)
 

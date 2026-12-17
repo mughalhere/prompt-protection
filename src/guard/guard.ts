@@ -9,7 +9,7 @@ import { randomHex } from '../utils/random.js';
 import { RULES_VERSION } from '../patterns/version.js';
 import { checkToolCall as runCheck } from './check.js';
 import { DEFAULT_POLICIES } from './policy.js';
-import { SourceIndex, containmentOf, identifierValues, stringifyValue } from './provenance.js';
+import { SourceIndex, addOverflowIdentifiers, containmentOf, identifierValues, revealTags, stringifyValue } from './provenance.js';
 import type { TrustState } from './provenance.js';
 import { createSinkResolver } from './sinks.js';
 import { createApprovalStore, renderApprovalCard } from './approval.js';
@@ -35,7 +35,8 @@ import type {
   AbsorbSealedResult,
   ToolCall,
 } from './types.js';
-import { createToolApproval, wrapTools as wrapWithHooks } from './wrap.js';
+import { createRecordingApproval, wrapTools as wrapWithHooks } from './wrap.js';
+import { publishRecorder, recordGrant } from './grants.js';
 import { isSpotlightBoundary, spotlight, unspotlight } from '../spotlight/index.js';
 import { createBudget } from './budgets.js';
 import type { BudgetState } from './budgets.js';
@@ -180,7 +181,8 @@ export function createGuard(rawOptions: GuardOptions = {}): Guard {
     const existing = index.get(id);
     if (existing !== undefined) return existing;
 
-    const text = stringifyValue(value).slice(0, maxSourceChars);
+    const full = stringifyValue(value);
+    const text = full.slice(0, maxSourceChars);
     const { normalized } = normalize(text);
     // Session scoring on purpose: a blocked tool result feeds deferred-reference correlation.
     let result: AnalysisResult;
@@ -200,18 +202,26 @@ export function createGuard(rawOptions: GuardOptions = {}): Guard {
     const own = ownLabel(injection);
     const label =
       provenance.label === undefined ? undefined : provenance.attested === true && own !== 'blocked' ? provenance.label : maxLabel(own, provenance.label);
+    // A payload placed after the cap is still in the model's context. Its text is not kept, but a
+    // destination it names must stay tainted.
+    const identifiers = identifierValues(text);
+    const overflowed = full.length > text.length && addOverflowIdentifiers(identifiers, full, text.length);
+    // Text hidden in Unicode Tag characters is invisible to a reviewer and plain to the model.
+    const revealed = revealTags(full);
+    const truncated = (revealed !== null && addOverflowIdentifiers(identifiers, revealed, 0)) || overflowed;
     const entry: TaintedSource = {
       id,
       tool: source,
       text,
       normalized,
       shingles: buildShingles(normalized, 1),
-      identifiers: identifierValues(text),
+      identifiers,
       injection,
       turn,
       timestamp: Date.now(),
       ...(label !== undefined ? { label } : {}),
       ...(provenance.lineage !== undefined ? { lineage: provenance.lineage } : {}),
+      ...(truncated ? { truncated: true } : {}),
     };
     return index.add(entry);
   }
@@ -491,7 +501,7 @@ export function createGuard(rawOptions: GuardOptions = {}): Guard {
     },
     approvalCard,
     confirm: (id, digestValue, by) => approvals.confirm(id, digestValue, by),
-    wrapTools(tools) {
+    wrapTools(tools, wrapOptions = {}) {
       // Definitions seen here are compared with the ones pinned, so a runtime redefinition drifts.
       syncDrift(tools as ToolSet);
       return wrapWithHooks(tools, {
@@ -499,12 +509,15 @@ export function createGuard(rawOptions: GuardOptions = {}): Guard {
         taint: (tool, value, id) => {
           taint(tool, value, id !== undefined ? { id } : {});
         },
+        approved: (call) => approvals.claim(call, canonicalJson(call.args)) === 'approved',
+        confirm: (decision, call) =>
+          approvals.claim(call, canonicalJson(call.args)) === 'mismatch' ? false : (wrapOptions.onConfirm?.(decision, call) ?? false),
         ...(spot
           ? { mark: (text: string, sourceId: string) => spotlight(text, { mode: spot.mode, marker, sourceId }).text }
           : {}),
       });
     },
-    vercelToolApproval: () => createToolApproval(check),
+    vercelToolApproval: () => createRecordingApproval(check, (id, args) => recordGrant(approvals, id, args)),
     taintMemoryWrite,
     lastDecision: (toolCallId) => recent.get(toolCallId),
     nextTurn() {
@@ -570,5 +583,6 @@ export function createGuard(rawOptions: GuardOptions = {}): Guard {
       return depth;
     },
   };
+  publishRecorder(guard, approvals);
   return guard;
 }

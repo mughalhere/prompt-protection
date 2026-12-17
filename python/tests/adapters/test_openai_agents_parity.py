@@ -152,7 +152,7 @@ class TestNullInputItemFailsLikeJs:
 
 
 class TestOtherNonMappingValuesReadAsEmptyLikeJs:
-    """Parity guards: JS reads ``.content`` of a non-null primitive as undefined and skips a non-object part."""
+    """Parity guards: JS skips an item whose role is not ``user`` and skips a non-object part."""
 
     @pytest.mark.parametrize(
         ("prompt", "text"),
@@ -165,9 +165,9 @@ class TestOtherNonMappingValuesReadAsEmptyLikeJs:
             ([{"content": 5}], ""),
             ([{"content": {"text": "a"}}], ""),
             ([{"content": [None]}], ""),
-            ([{"content": [5, "x", ["t"], {"text": 5}]}], "\n\n\n"),
-            ([{"content": [{"text": "a"}, None, 5, {"text": "b"}]}], "a\n\n\nb"),
-            ([{"content": "x"}, 5, {"content": [{"text": "y"}]}], "x\n\ny"),
+            ([{"role": "user", "content": [5, "x", ["t"], {"text": 5}]}], "\n\n\n"),
+            ([{"role": "user", "content": [{"text": "a"}, None, 5, {"text": "b"}]}], "a\n\n\nb"),
+            ([{"role": "user", "content": "x"}, 5, {"role": "user", "content": [{"text": "y"}]}], "x\ny"),
         ],
         ids=[
             "number-item",

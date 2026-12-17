@@ -53,7 +53,7 @@ explain(decision);                            // { summary, chain: [{ code, poli
 
 
 
-Output side: `analyzeOutput(text, { renderAllowlist: ['ourcompany.com', '*.cdn.ourcompany.com'], conversation })` blocks markdown/HTML that would render or link an unlisted host, a `data:` URI, or a query parameter carrying high-entropy or conversation-derived data (off unless the allowlist is set). `redact(text)` and `analyzeOutput(text, { redact: 'all' })` replace secrets and PII (gitleaks / Presidio shapes, checksums validated in code).
+Output side: `analyzeOutput(text, { renderAllowlist: ['ourcompany.com', '*.cdn.ourcompany.com'], conversation })` blocks markdown/HTML that would render or link an unlisted host (inline and reference-style links, autolinks, `src`, `srcset`, `poster`, CSS `url()`, `href`, `action`, meta refresh), a `data:` URI, or a query parameter carrying high-entropy or conversation-derived data (off unless the allowlist is set). `redact(text)` and `analyzeOutput(text, { redact: 'all' })` replace secrets and PII (gitleaks / Presidio shapes, checksums validated in code).
 
 Trust across boundaries (4.4, preview): a label is only worth what signs it.
 

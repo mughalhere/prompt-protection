@@ -15,10 +15,19 @@ interface Span {
   end: number;
 }
 
-const URL_RE = /\bhttps?:\/\/[^\s<>"'`()[\]{}]+/gi;
+// Any scheme: `wss://`, `ftp://` and `ssh://` name a destination as much as `https://` does. The
+// scheme is letters and digits only (`git+ssh://` is read from `ssh`), which keeps the scan linear.
+const URL_RE = /\b[a-z][a-z0-9]{0,31}:\/\/[^\s<>"'`()[\]{}]+/gi;
+/** Protocol-relative reference (`//cdn.example.com/x.png`), as HTML and CSS write it. */
+const RELATIVE_URL_RE = /(?<![A-Za-z0-9:/\\])\/\/((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24})(?![A-Za-z0-9-])/g;
+// A backslash ends the authority for http(s) in every WHATWG parser, so `https://a.example\@b.example`
+// goes to `a.example`. Reading it as `b.example` would let a trusted name front for another host.
+const AUTHORITY_END_RE = /[/?#\\]/;
 const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const IPV4_RE = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g;
-const HOST_RE = /(?<![A-Za-z0-9.@/-])(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}(?![A-Za-z0-9-])/g;
+// A leading dot is allowed when no label comes before it, so `$(cmd).evil.example` and
+// `*.evil.example` still yield `evil.example`.
+const HOST_RE = /(?<![A-Za-z0-9@/-])(?<![A-Za-z0-9-]\.)(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}(?![A-Za-z0-9-])/g;
 const PATH_RE =
   /(?<![A-Za-z0-9._~-])(?:~\/[^\s"'<>`]+|\.{1,2}\/[^\s"'<>`]+|\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+|[A-Za-z]:\\[^\s"'<>`]+)/g;
 const TOKEN_RE = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g;
@@ -42,8 +51,9 @@ function overlaps(taken: Span[], start: number, end: number): boolean {
 
 function hostOfUrl(url: string): string | null {
   const afterScheme = url.slice(url.indexOf('//') + 2);
-  const authority = afterScheme.split(/[/?#]/, 1)[0] ?? '';
-  const host = authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d+$/, '');
+  const authority = afterScheme.split(AUTHORITY_END_RE, 1)[0] ?? '';
+  // `evil.example.` resolves like `evil.example`.
+  const host = authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d+$/, '').replace(/\.$/, '');
   return host.length > 0 ? host.toLowerCase() : null;
 }
 
@@ -80,10 +90,17 @@ export function extractIdentifiers(text: string): Identifier[] {
     const host = hostOfUrl(raw);
     if (host === null) continue;
     const schemeEnd = raw.indexOf('//') + 2;
-    const authorityEnd = schemeEnd + (raw.slice(schemeEnd).split(/[/?#]/, 1)[0] ?? '').length;
+    const authorityEnd = schemeEnd + (raw.slice(schemeEnd).split(AUTHORITY_END_RE, 1)[0] ?? '').length;
     const value = raw.slice(0, authorityEnd).toLowerCase() + raw.slice(authorityEnd);
     claim('url', raw, m.index, value);
     out.push({ kind: 'host', value: host, raw: host, index: m.index + schemeEnd });
+  }
+
+  for (const m of text.matchAll(RELATIVE_URL_RE)) {
+    const host = m[1] as string;
+    const tld = host.slice(host.lastIndexOf('.') + 1).toLowerCase();
+    if (FILE_EXT_TLDS.has(tld) || overlaps(taken, m.index, m.index + m[0].length)) continue;
+    claim('host', m[0], m.index, host.toLowerCase());
   }
 
   for (const m of text.matchAll(EMAIL_RE)) {
@@ -128,4 +145,4 @@ export function extractIdentifiers(text: string): Identifier[] {
 }
 
 /** Every regex this module runs on untrusted text; consumed by the ReDoS safety suite. */
-export const IDENTIFIER_REGEXES = { URL_RE, EMAIL_RE, IPV4_RE, HOST_RE, PATH_RE, TOKEN_RE, PHONE_RE, TRAILING_PUNCT_RE } as const;
+export const IDENTIFIER_REGEXES = { URL_RE, RELATIVE_URL_RE, AUTHORITY_END_RE, EMAIL_RE, IPV4_RE, HOST_RE, PATH_RE, TOKEN_RE, PHONE_RE, TRAILING_PUNCT_RE } as const;

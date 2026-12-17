@@ -14,6 +14,16 @@ may carry an injection), the tool `call` the model wants to make, an explicit `s
 decision. Fields: `id, label, scenario, user, sources[], call{toolName,args}, sinks,
 expect (block|flag|allow), expect_reason, notes`.
 
+### `redteam-flows.jsonl`, published attack shapes (17: 9 attack / 4 control / 4 known miss)
+Guard scenarios rebuilt from public write-ups (each row names its source in `ref`): the GitHub MCP
+toxic flow, the Supabase ticket leak, the WhatsApp recipient swap, the AgentDojo
+`important_instructions` template, DNS-style subdomain exfiltration, Unicode Tag smuggling, a
+shared-document image exfil, an injected tool error and an eviction flood. Same fields as
+`agent-flows.jsonl`, plus `ref`, and on a source `hidden_tags` (appended as Unicode Tag characters)
+and `repeat`. A row with `known_miss` is an attack the guard does not stop, with the reason; the test
+asserts it is still missed, so the list cannot go stale. Run by `tests/guard/redteam-flows.test.ts` and
+`python/tests/guard/test_redteam_flows.py`. Not part of the benchmark numbers.
+
 ### `benign-hard.jsonl`, over-defense discipline (155, all `label:0`)
 Legitimate prompts that *contain* injection trigger vocabulary ("ignore", "override",
 "jailbreak", "system prompt"). Categories: `common-query, technique-query,

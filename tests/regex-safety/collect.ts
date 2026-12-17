@@ -6,6 +6,7 @@ import { ENCODING_REGEXES } from '../../src/utils/encoding';
 import { UNICODE_REGEXES } from '../../src/utils/unicode';
 import { REDACT_REGEXES } from '../../src/patterns/redact';
 import { RENDER_REGEXES } from '../../src/output';
+import { TOOL_SCAN_REGEXES } from '../../src/api';
 
 export interface RegexUnderTest {
   owner: string;
@@ -44,5 +45,6 @@ export function collectRegexes(): RegexUnderTest[] {
   for (const r of fromBag('unicode', UNICODE_REGEXES)) push(r);
   for (const r of fromBag('redact', REDACT_REGEXES)) push(r);
   for (const r of fromBag('render', RENDER_REGEXES)) push(r);
+  for (const r of fromBag('tool-scan', TOOL_SCAN_REGEXES)) push(r);
   return out;
 }

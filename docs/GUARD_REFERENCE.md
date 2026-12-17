@@ -112,7 +112,7 @@ An unknown preset name throws `TypeError`.
 |---|---|---|
 | `checkToolCall(call)` | `GuardDecision` | Checks `{ toolName, args, toolCallId? }`. It does not throw. An internal fault returns `internal-error`, and `failMode` picks the action. |
 | `plan(allowedTools)` | `void` | Locks the tool set for Plan-Then-Execute. Pass `null` to unlock. |
-| `wrapTools(tools)` | same type as `tools` | Wraps each `execute`: check, run, taint the result. A `block` throws `ToolCallBlockedError`. A `confirm` does not throw, so pair it with `vercelToolApproval` or `approvalCard`. Tools without `execute` pass through. |
+| `wrapTools(tools, options?)` | same type as `tools` | Wraps each `execute`: check, confirm, run, taint the result. A `block` throws `ToolCallBlockedError`. A `confirm` throws it too, unless an approver cleared the call. Three things clear it: an approval that `vercelToolApproval()` or `protect()` recorded for this call id and arguments, a confirmed `approvalCard`, or `options.onConfirm(decision, call)` returning `true`. Only `true`, or a promise resolving to `true`, approves. A recorded approval runs one execute. The same id with other arguments throws without calling `onConfirm`. A throw or rejection from `onConfirm` blocks the call and becomes the error's `cause`. Tools without `execute` pass through. |
 | `vercelToolApproval()` | `(input) => ToolApprovalOutcome` | For the Vercel AI SDK `toolApproval` option. `block` gives `denied`, `confirm` gives `user-approval`, `flag` gives `approved`, `allow` gives `not-applicable`. |
 | `lastDecision(toolCallId)` | `GuardDecision \| undefined` | The latest decision for a call id. The ring holds 64. |
 
@@ -260,13 +260,15 @@ Exfil sinks are `network`, `email`, `message` and `unknown`. Exec sinks are `exe
 |---|---|
 | Policies | `DEFAULT_POLICIES`, `STRICT_POLICIES`, `PERMISSIVE_POLICIES`, `evaluatePolicies`, and one export per policy such as `untrustedToExfilSink` |
 | Sinks | `DEFAULT_SINK_PATTERNS`, `defaultSink`, `createSinkResolver`, `EXFIL_SINKS`, `EXEC_SINKS` |
-| Wrapping | `wrapTools`, `toApprovalOutcome`, `createToolApproval` |
+| Wrapping | `wrapTools`, `toApprovalOutcome`, `createToolApproval` (records nothing) |
 | Approvals | `createApprovalStore`, `renderApprovalCard`, `DEFAULT_APPROVAL_TTL_MS`, `DEFAULT_APPROVAL_MAX` |
 | Pinning | `pinTools`, `verifyTools`, `toolIdentity`, `isToolLock`, `UNLOCKED` |
 | Budgets | `createBudget`, `DEFAULT_MAX_REPEAT_IDENTICAL` |
 | Memory and handoff | `deriveLabel`, `maxLabel`, `isMemoryEntry`, `isTaintHandoff`, `assertTaintHandoff` |
 | Reasons | `DECISION_REASONS`, `isDecisionReason`, `explain` |
 | Helpers | `canonicalJson`, `digest`, `detectFlows`, `resolvePreset`, `PRESETS` |
+
+The standalone `wrapTools(tools, hooks)` fails closed on a confirm. Set `hooks.confirm`, or `hooks.approved` to ask first, to let one through. It reads no recorded approval.
 
 ## Root export: redact
 

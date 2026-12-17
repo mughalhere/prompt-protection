@@ -20,7 +20,19 @@ The guard only knows what you pass to `taint()`. It cannot see a tool that leaks
 
 ## Encodings
 
-Encodings the normaliser does not undo defeat containment. Examples are rot13, chunk reordering and translation.
+Encodings the normaliser does not undo defeat containment. Examples are hex, rot13, base32, gzip, chunk reordering and translation. It undoes percent-encoding, base64, JSON and HTML escapes, leetspeak and case.
+
+## Read-style tools as an exfil channel
+
+By default a tool named `fetch`, `get_*`, `search` or `read_*` is not a sink. A GET to an attacker URL with data in the query or the host passes. If such a tool can reach arbitrary hosts, map it yourself with `sinks: { fetch: 'network' }`.
+
+## Actions that carry no attacker value
+
+An injected "delete everything" that ends in `rm -rf ~/` shares no identifier or content with its source. The guard tracks data flow, not intent. Use budgets, approvals and a sandbox for destructive tools.
+
+## Sibling subdomains and IDN
+
+`b.evil.example` is not matched to a tainted `a.evil.example`, because that needs a public-suffix list. A punycode host is not matched to its Unicode form. A subdomain of a tainted host is matched.
 
 ## Rule over-defence and the classifier
 

@@ -1,0 +1,7 @@
+{
+  "name": "prompt-protection-example-claude-agent-sdk",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node index.mjs" },
+  "dependencies": { "prompt-protection": "^4.5.0" }
+}

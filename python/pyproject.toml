@@ -5,11 +5,15 @@ build-backend = "hatchling.build"
 [project]
 name = "prompt-protection"
 dynamic = ["version"]
-description = "Provenance-tracked, fail-closed tool-call guard for Python agents."
+description = "Tool-call guard for Python agents: blocks or escalates a tool call when its arguments came from untrusted tool results. Provenance-tracked, fail-closed, no dependencies. Port of the TypeScript guard; OpenAI Agents SDK adapter included."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
+keywords = [
+    "prompt-injection", "agent-security", "tool-call-guard", "taint-tracking", "camel", "mcp-security",
+    "indirect-prompt-injection", "llm-security", "ai-agents", "openai-agents", "guardrails",
+]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",

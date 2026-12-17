@@ -319,8 +319,11 @@ export interface OutputAnalysisResult {
 export interface RenderFinding {
   url: string;
   host: string;
-  /** Where the URL appeared. */
-  via: 'markdown-image' | 'markdown-link' | 'html-src' | 'html-href' | 'data-uri';
+  /**
+   * Where the URL appeared. `bare-url` is a URL in running text: it is listed, and scored only when the
+   * host is unlisted and its query carries data, since nothing is fetched when it renders.
+   */
+  via: 'markdown-image' | 'markdown-link' | 'html-src' | 'html-href' | 'data-uri' | 'bare-url';
   allowed: boolean;
   /** Query parameters that looked like carried data. */
   suspiciousParams?: Array<{ name: string; reason: 'high-entropy' | 'conversation' }>;

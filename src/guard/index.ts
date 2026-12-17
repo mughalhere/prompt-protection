@@ -88,6 +88,7 @@ export type {
   ToolApprovalOutcome,
   ToolApprovalInput,
   WrappableTool,
+  WrapToolsOptions,
   Guard,
 } from './types.js';
 export { pinTools, verifyTools, toolIdentity, toolIdentities, identityText, isToolLock, UNLOCKED } from './pin.js';

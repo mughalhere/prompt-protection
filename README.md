@@ -2,17 +2,40 @@
 
 [![CI](https://github.com/mughalhere/prompt-protection/actions/workflows/ci.yml/badge.svg)](https://github.com/mughalhere/prompt-protection/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/prompt-protection?logo=npm)](https://www.npmjs.com/package/prompt-protection) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/mughalhere/prompt-protection/blob/main/LICENSE)
 
-**Stops prompt-injected AI agents from sending your data where it shouldn't.**
+**Ask before your agent sends data somewhere the user never mentioned.**
 
-An email, web page or file can carry instructions your agent will follow. prompt-protection sits between the model and its tools. It remembers which data came from untrusted tool results. It blocks any tool call that would carry that data to the network, email, a shell, a file or a payment.
+A tool-call guard for TypeScript agents on the Vercel AI SDK, OpenAI Agents and LangChain.js. It tracks which values came from emails, web pages and other tool results. When one of them becomes the recipient, URL or body of a send, pay or exec call, the guard blocks the call or routes it to your approval step, such as the AI SDK's `toolApproval`.
 
-It fails closed, runs in-process and has zero runtime dependencies. It works in Node 20 or later, Bun, Deno, edge runtimes and the browser. A check takes about 0.3 ms at p99 on the [agent-flows benchmark](https://github.com/mughalhere/prompt-protection/blob/main/docs/BENCHMARKS.md).
+It uses no model and no network, has zero runtime dependencies, and fails closed. A check takes about 0.3 ms at p99 on the [agent-flows benchmark](https://github.com/mughalhere/prompt-protection/blob/main/docs/BENCHMARKS.md). It runs in Node 20 or later, Bun, Deno, edge runtimes and the browser.
+
+It is not a prompt-injection detector and it does not make an agent safe. Replaying AgentDojo's tasks (609 attack episodes, 97 legitimate tasks, no model) with an approval handler wired, it stops or escalates 85% to 91% of worst-case injected calls. Used only to decide when to ask, it interrupts 41% of legitimate tasks, against 63% for approval on every send. [Numbers, misses and method](https://github.com/mughalhere/prompt-protection/blob/main/docs/BENCHMARKS.md#agentdojo-ground-truth-replay-independent).
 
 ```bash
 npm install prompt-protection
 ```
 
 ## Quickstart
+
+Wire the guard into the tool loop and into the approval hook. This is the Vercel AI SDK. The `toolApproval` option needs `ai` 7 or later. On `ai` 5 or 6, pass `onConfirm` to `guard.wrapTools`.
+
+```ts
+import { generateText } from 'ai';
+import { createGuard } from 'prompt-protection/guard';
+
+const guard = createGuard({ sinks: { http_post: 'network', send_email: 'email' } });
+guard.analyzeUserTurn(userMessage); // destinations the user names become trusted
+
+const result = await generateText({
+  model,
+  prompt: userMessage,
+  tools: guard.wrapTools(tools),            // check, run, then taint the result
+  toolApproval: guard.vercelToolApproval(), // block gives denied, confirm gives user-approval
+});
+```
+
+Always wire both. A call that needs confirmation, such as a payment, makes `wrapTools` throw `ToolCallBlockedError` unless an approver cleared it. `vercelToolApproval()` routes the call to your user's approval prompt. After the user approves, one execute with the same call id and arguments runs. On `ai` 5 or 6, or on another stack, ask your user with `guard.wrapTools(tools, { onConfirm })`.
+
+To see a call refused without a model or an API key, run this script:
 
 ```ts
 import { createGuard, ToolCallBlockedError } from 'prompt-protection/guard';
@@ -40,7 +63,7 @@ try {
 }
 ```
 
-Pass `safe` as the `tools` of your agent loop. With the Vercel AI SDK (`ai` 6 or later), also pass `guard.vercelToolApproval()` as `toolApproval`. That turns a `confirm` verdict into a user-approval prompt.
+Runnable examples for the Vercel AI SDK, LangChain.js, the OpenAI Agents SDK (Python) and Claude Agent SDK hooks are in [`examples/`](https://github.com/mughalhere/prompt-protection/tree/main/examples). They need no API key.
 
 ## Python (Preview)
 
@@ -82,6 +105,7 @@ See [docs/PYTHON.md](https://github.com/mughalhere/prompt-protection/blob/main/d
 | I want to… | Read |
 |---|---|
 | Wire the guard into the Vercel AI SDK, OpenAI Agents SDK, LangChain.js or an MCP client | [Integrations](https://github.com/mughalhere/prompt-protection/blob/main/docs/INTEGRATIONS.md) |
+| Run an example that needs no API key | [Examples](https://github.com/mughalhere/prompt-protection/tree/main/examples) |
 | Look up a guard method, an option or a reason code | [Guard reference](https://github.com/mughalhere/prompt-protection/blob/main/docs/GUARD_REFERENCE.md) |
 | Add memory, sub-agents, approvals, tool pinning, budgets or signed envelopes | [Guard guide](https://github.com/mughalhere/prompt-protection/blob/main/docs/GUARD.md) |
 | Scan a string, such as user input or model output | [Text detection reference](https://github.com/mughalhere/prompt-protection/blob/main/docs/REFERENCE.md) |
@@ -105,7 +129,7 @@ Tiers follow [API stability](https://github.com/mughalhere/prompt-protection/blo
 | MCP server (7 tools) | `npx -y prompt-protection-mcp`, or `prompt-protection/mcp` | Stable |
 | Express, Next.js, React | `prompt-protection/middleware/express`, `/middleware/nextjs`, `/react` | Stable |
 | Spotlighting | `prompt-protection/spotlight` | Stable |
-| Vercel AI SDK guardrail (`ai` 6 or later) | `prompt-protection/adapters/vercel-guardrail` | Preview |
+| Vercel AI SDK guardrail (`ai` 7 or later) | `prompt-protection/adapters/vercel-guardrail` | Preview |
 | OpenAI Agents SDK | `prompt-protection/adapters/openai-agents` | Preview |
 | LangChain.js | `prompt-protection/adapters/langchain` | Preview |
 | Canaries, signed envelopes, audit log, OpenTelemetry | `/canary`, `/envelope`, `/audit`, `/otel` | Preview |

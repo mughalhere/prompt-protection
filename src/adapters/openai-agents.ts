@@ -77,9 +77,14 @@ function parseArgs(raw: string): unknown {
   }
 }
 
+/**
+ * The text the user typed. A replayed history also holds assistant messages and tool outputs;
+ * those are not the user's words, so they are never scored as the user turn or trusted.
+ */
 function textOf(input: string | Array<Record<string, unknown>>): string {
   if (typeof input === 'string') return input;
   return input
+    .filter((item) => item.role === 'user')
     .map((item) => {
       const content = item.content;
       if (typeof content === 'string') return content;

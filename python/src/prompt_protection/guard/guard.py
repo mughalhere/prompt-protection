@@ -81,8 +81,10 @@ from prompt_protection.guard.provenance import (
     SourceIndex,
     TrustState,
     _stringify_flagged,
+    add_overflow_identifiers,
     containment_of,
     identifier_values,
+    reveal_tags,
 )
 from prompt_protection.guard.sinks import create_sink_resolver, default_sink
 from prompt_protection.guard.wrap import WrapHooks, wrap_tools
@@ -337,19 +339,26 @@ class Guard:
         injection = SourceInjection(score=result.score, action=result.action, categories=list(result.categories))
         own = _own_label(injection)
         resolved = label if label is None or (attested and own != "blocked") else max_label(own, label)
+        identifiers = identifier_values(text)
+        text_units = utf16_len(text)
+        overflowed = utf16_len(rendered) > text_units and add_overflow_identifiers(identifiers, rendered, text_units)
+        # Text hidden in Unicode Tag characters is invisible to a reviewer and plain to the model.
+        revealed = reveal_tags(rendered)
+        truncated = (revealed is not None and add_overflow_identifiers(identifiers, revealed, 0)) or overflowed
         entry = TaintedSource(
             id=id,
             tool=source,
             text=text,
             normalized=normalized,
             shingles=build_shingles(normalized, 1),
-            identifiers=identifier_values(text),
+            identifiers=identifiers,
             injection=injection,
             turn=self._turn,
             timestamp=_now_ms(),
             label=resolved,
             lineage=lineage,
             unrenderable=unrenderable,
+            truncated=truncated,
         )
         return cast(TaintedSource, self._index.add(entry))
 
@@ -739,14 +748,27 @@ class Guard:
             ttl_ms=options.get("ttl_ms"), max_pending=options.get("max_pending"), now=options.get("now")
         )
 
-    def wrap_tools(self, tools: Mapping[str, Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
+    def wrap_tools(
+        self,
+        tools: Mapping[str, Mapping[str, Any]],
+        *,
+        on_confirm: Callable[[GuardDecision, ToolCall], bool] | None = None,
+    ) -> dict[str, Mapping[str, Any]]:
         """Return the tools with each ``execute`` checked first and its result tainted after (sync only).
+
+        A call that requires confirmation runs only when ``on_confirm(decision, call)`` returns the literal
+        ``True``. Any other value, a raise, or no ``on_confirm`` blocks it with ``ToolCallBlockedError``.
 
         After ``pin``, the definitions seen here are compared with the pinned ones, so a redefined tool drifts.
         """
         self._sync_drift(tools)
         return wrap_tools(
-            tools, WrapHooks(check=self.check_tool_call, taint=lambda tool, value, id: self.taint(tool, value, id=id))
+            tools,
+            WrapHooks(
+                check=self.check_tool_call,
+                taint=lambda tool, value, id: self.taint(tool, value, id=id),
+                confirm=on_confirm,
+            ),
         )
 
     def _lock_of(self, tool_name: str) -> LockView:

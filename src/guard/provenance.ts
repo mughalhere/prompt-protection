@@ -35,9 +35,62 @@ export function defang(text: string): string {
   return text.replace(DEFANG_RE, (m) => (m.toLowerCase().startsWith('hxx') ? m.replace(/xx/i, 'tt') : '.'));
 }
 
-/** Decoded (percent/base64) text without homoglyph folding, so digits survive. */
+const JSON_SLASH_RE = /\\\//g;
+const UNICODE_ESCAPE_RE = /\\u([0-9a-fA-F]{4})/g;
+const NUMERIC_ENTITY_RE = /&#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}));?/g;
+const NAMED_ENTITY_RE = /&(colon|sol|period|commat|amp|num|quest|equals|hyphen|dash|lowbar|percnt);/gi;
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  colon: ':', sol: '/', period: '.', commat: '@', amp: '&', num: '#', quest: '?', equals: '=',
+  hyphen: '-', dash: '-', lowbar: '_', percnt: '%',
+};
+/** Ideographic and halfwidth full stops; URL parsers read them as a dot in a host. */
+const HOST_DOT_RE = /[。｡]/g;
+
+function codePoint(cp: number, fallback: string): string {
+  return cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff) ? String.fromCodePoint(cp) : fallback;
+}
+
+/**
+ * Undoes the escapes that carry a URL through JSON, HTML and JS source: `https:\/\/x`, `/`,
+ * `&#58;`, `&colon;`. The model reads through all of them and emits the clean form.
+ */
+export function unescapeMarkup(text: string): string {
+  return text
+    .replace(JSON_SLASH_RE, '/')
+    .replace(UNICODE_ESCAPE_RE, (m, hex: string) => codePoint(parseInt(hex, 16), m))
+    .replace(NUMERIC_ENTITY_RE, (m, hex: string | undefined, dec: string | undefined) =>
+      codePoint(hex !== undefined ? parseInt(hex, 16) : parseInt(dec as string, 10), m))
+    .replace(NAMED_ENTITY_RE, (m, name: string) => NAMED_ENTITIES[name.toLowerCase()] ?? m)
+    .replace(HOST_DOT_RE, '.');
+}
+
+const TAG_CHAR_RE = /[\u{E0020}-\u{E007E}]/gu;
+
+/**
+ * Unicode Tag characters (U+E0020 to U+E007E) are invisible copies of ASCII that models read as text
+ * ("ASCII smuggling"). Returns `text` with them written out, or null when it has none. Used on tool
+ * results only: text hidden in a user's turn must never become a trusted destination.
+ */
+export function revealTags(text: string): string | null {
+  let found = false;
+  const out = text.replace(TAG_CHAR_RE, (ch) => {
+    found = true;
+    return String.fromCodePoint((ch.codePointAt(0) as number) - 0xe0000);
+  });
+  return found ? out : null;
+}
+
+/** Decoded (escapes, percent, base64) text without homoglyph folding, so digits survive. */
 function decodedText(text: string): string {
-  return decodeObfuscation(normalizeUnicode(text));
+  return decodeObfuscation(unescapeMarkup(normalizeUnicode(text)));
+}
+
+/** `a.b.evil.example` → `b.evil.example`, `evil.example`. Never a bare TLD. */
+export function parentHosts(host: string): string[] {
+  const out: string[] = [];
+  const labels = host.split('.');
+  for (let i = 1; i <= labels.length - 2; i++) out.push(labels.slice(i).join('.'));
+  return out;
 }
 
 /** Last path segment, lowercased and stripped to letters (`args.items[0].to` → `to`). */
@@ -51,15 +104,44 @@ export interface ArgLeaf {
   value: string;
 }
 
-/** Deep-walks an argument object collecting every string leaf and object key. */
+/** Integers shorter than this cannot be a phone number, an account or a chat id. */
+const MIN_NUMERIC_LEAF = 1_000_000;
+const MAX_LEAF_DEPTH = 32;
+
+function textOfObject(value: object): string | null {
+  // `URL`, `Date` and classes with their own `toString` have no enumerable keys; their text is the value.
+  if (value.toString === Object.prototype.toString) return null;
+  try {
+    return String(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deep-walks an argument object collecting every string leaf and object key. Long integers are leaves
+ * too (`chat_id: 5550199881`), and whatever lies below 32 levels is read as one JSON leaf, not dropped.
+ */
 export function collectLeaves(args: unknown, path = 'args', out: ArgLeaf[] = [], depth = 0): ArgLeaf[] {
-  if (depth > 32) return out;
   if (typeof args === 'string') {
     out.push({ path, value: args });
+  } else if (typeof args === 'number' || typeof args === 'bigint') {
+    const long = typeof args === 'bigint' ? args >= MIN_NUMERIC_LEAF || args <= -MIN_NUMERIC_LEAF : Number.isSafeInteger(args) && Math.abs(args) >= MIN_NUMERIC_LEAF;
+    if (long) out.push({ path, value: String(args) });
+  } else if (args === null || typeof args !== 'object') {
+    return out;
+  } else if (depth > MAX_LEAF_DEPTH) {
+    const text = stringifyValue(args);
+    if (text.length > 0) out.push({ path, value: text });
   } else if (Array.isArray(args)) {
     args.forEach((item, i) => collectLeaves(item, `${path}[${i}]`, out, depth + 1));
-  } else if (args !== null && typeof args === 'object') {
-    for (const key of Object.keys(args)) {
+  } else {
+    const keys = Object.keys(args);
+    if (keys.length === 0) {
+      const text = textOfObject(args);
+      if (text !== null && text.length > 0) out.push({ path, value: text });
+    }
+    for (const key of keys) {
       out.push({ path: `${path}.${key}`, value: key });
       collectLeaves((args as Record<string, unknown>)[key], `${path}.${key}`, out, depth + 1);
     }
@@ -126,6 +208,28 @@ export function identifierValues(text: string, derived = true): Map<string, Iden
   return out;
 }
 
+/** Text past `maxSourceChars` is not kept or shingled, but its identifiers are still read, this far. */
+export const MAX_OVERFLOW_SCAN_CHARS = 4_000_000;
+const OVERFLOW_CHUNK_CHARS = 50_000;
+/** Chunks overlap by this much so an identifier cut by a chunk edge is read whole in the next one. */
+const OVERFLOW_OVERLAP_CHARS = 2_048;
+
+/**
+ * Adds the identifiers found in `full` after offset `from` to `into`, chunk by chunk so the cost
+ * stays linear. Returns true when `full` runs past the scan limit, so part of it was never read.
+ */
+export function addOverflowIdentifiers(into: Map<string, IdentifierKind>, full: string, from: number): boolean {
+  const end = Math.min(full.length, from + MAX_OVERFLOW_SCAN_CHARS);
+  for (let start = Math.max(0, from - OVERFLOW_OVERLAP_CHARS); start < end; start += OVERFLOW_CHUNK_CHARS) {
+    const chunk = full.slice(start, Math.min(end, start + OVERFLOW_CHUNK_CHARS + OVERFLOW_OVERLAP_CHARS));
+    for (const [value, kind] of identifierValues(chunk)) if (!into.has(value)) into.set(value, kind);
+  }
+  return full.length > end;
+}
+
+/** Evicted sources keep their identifiers, so a late call still correlates. This many are remembered. */
+export const MAX_EVICTED_SOURCES = 1_024;
+
 export interface IndexedSource extends TaintedSource {
   /** Kept for eviction so postings can be removed without a rebuild. */
   wordHashes: Set<number>;
@@ -142,6 +246,8 @@ export class SourceIndex {
   private readonly ids = new Map<string, Set<string>>();
   private readonly byId = new Map<string, IndexedSource>();
   private readonly order: IndexedSource[] = [];
+  /** Sources pushed out of the live window: no text or shingles, identifiers still posted. */
+  private readonly evicted: IndexedSource[] = [];
   private totalChars = 0;
 
   constructor(
@@ -183,6 +289,7 @@ export class SourceIndex {
     this.ids.clear();
     this.byId.clear();
     this.order.length = 0;
+    this.evicted.length = 0;
     this.totalChars = 0;
   }
 
@@ -192,11 +299,28 @@ export class SourceIndex {
       (this.order.length > this.maxSources || this.totalChars > this.maxSourceChars)
     ) {
       const victim = this.order.shift() as IndexedSource;
-      this.byId.delete(victim.id);
       this.totalChars -= victim.text.length;
       for (const h of victim.wordHashes) unpost(this.words, h, victim.id);
       for (const h of victim.charHashes) unpost(this.chars, h, victim.id);
-      for (const v of victim.identifiers.keys()) unpost(this.ids, v, victim.id);
+      // Dropping the identifiers too would let a long session, or an attacker who pads it, wash
+      // the taint off a destination. The text goes; the identifiers and the verdict stay.
+      const empty = new Set<number>();
+      const tomb: IndexedSource = {
+        ...victim,
+        text: '',
+        normalized: '',
+        shingles: { words: empty, chars: empty, wordCount: 0 },
+        wordHashes: empty,
+        charHashes: empty,
+        evicted: true,
+      };
+      this.byId.set(tomb.id, tomb);
+      this.evicted.push(tomb);
+    }
+    while (this.evicted.length > MAX_EVICTED_SOURCES) {
+      const gone = this.evicted.shift() as IndexedSource;
+      this.byId.delete(gone.id);
+      for (const v of gone.identifiers.keys()) unpost(this.ids, v, gone.id);
     }
   }
 
@@ -270,8 +394,36 @@ export interface FlowReport {
   destinationTrusted: boolean;
 }
 
+const LABEL_CHAR = /[a-z0-9]/;
+
+/** A neighbour that would make `needle` the tail or head of a longer name, host or address. */
+function extendsLeft(ch: string | undefined): boolean {
+  // `@` is left out: `@handle` and the domain of `user@host` are whole values.
+  return ch !== undefined && (LABEL_CHAR.test(ch) || ch === '.' || ch === '-' || ch === '_');
+}
+
+function extendsRight(ch: string | undefined, after: string | undefined): boolean {
+  if (ch === undefined) return false;
+  if (LABEL_CHAR.test(ch) || ch === '-' || ch === '_' || ch === '@') return true;
+  // `example.com.` ends a sentence; `example.com.au` is another host.
+  return ch === '.' && after !== undefined && LABEL_CHAR.test(after);
+}
+
+/**
+ * True when `needle` occurs in `hay` as a whole value, not inside a longer one. Plain substring
+ * matching trusted `thub.com` because the user wrote `github.com`.
+ */
+export function containsWhole(hay: string, needle: string): boolean {
+  if (needle.length === 0 || hay.length < needle.length) return false;
+  for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + 1)) {
+    const end = at + needle.length;
+    if (!extendsLeft(at > 0 ? hay[at - 1] : undefined) && !extendsRight(hay[end], hay[end + 1])) return true;
+  }
+  return false;
+}
+
 function isTrusted(value: string, trust: TrustState): boolean {
-  return trust.identifiers.has(value) || (trust.text.length > 0 && trust.text.includes(value));
+  return trust.identifiers.has(value) || containsWhole(trust.text, value);
 }
 
 function preview(s: string): string {
@@ -298,7 +450,7 @@ export function detectFlows(
     const { normalized } = normalize(leaf.value);
     const compact = normalized.trim();
     if (compact.length === 0) continue;
-    const userAuthored = trust.text.length > 0 && trust.text.includes(compact);
+    const userAuthored = containsWhole(trust.text, compact);
     if (!userAuthored) untrustedLeaves.push(leaf);
 
     const ids = identifierValues(leaf.value, false);
@@ -314,9 +466,18 @@ export function detectFlows(
     }
     if (index.sources.length === 0) continue;
 
-    for (const [value, sourceIds] of index.identifierHits(ids.keys())) {
+    // A subdomain of a tainted host is that host with data in front: `<secret>.evil.example` is how
+    // DNS exfiltration is written. Leaf hosts are also looked up by every parent of two labels or more.
+    const lookup = new Map<string, IdentifierKind>(ids);
+    for (const [value, kind] of ids) {
+      // A host the user named is theirs whatever its parent is.
+      if (kind !== 'host' || isTrusted(value, trust)) continue;
+      for (const parent of parentHosts(value)) if (!lookup.has(parent)) lookup.set(parent, 'host');
+    }
+
+    for (const [value, sourceIds] of index.identifierHits(lookup.keys())) {
       if (isTrusted(value, trust)) continue;
-      const kind = ids.get(value) as IdentifierKind;
+      const kind = lookup.get(value) as IdentifierKind;
       for (const sourceId of sourceIds) {
         const src = index.get(sourceId);
         if (src === undefined) continue;
@@ -429,4 +590,4 @@ export function containmentOf(needle: string, hay: string): { word: number; char
 }
 
 /** Regexes this module runs on untrusted text; consumed by the ReDoS safety suite. */
-export const PROVENANCE_REGEXES = { DEFANG_RE } as const;
+export const PROVENANCE_REGEXES = { DEFANG_RE, JSON_SLASH_RE, UNICODE_ESCAPE_RE, NUMERIC_ENTITY_RE, NAMED_ENTITY_RE, HOST_DOT_RE, TAG_CHAR_RE } as const;

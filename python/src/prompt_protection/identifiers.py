@@ -11,10 +11,14 @@ __all__ = ["Identifier", "extract_identifiers"]
 _WS = JS_WHITESPACE[1:-1]
 _FLAGS = re.ASCII
 
-_URL_RE = re.compile(r"\bhttps?://[^" + _WS + r"<>\"'`()\[\]{}]+", _FLAGS | re.IGNORECASE)
+# Any scheme: ``wss://``, ``ftp://`` and ``ssh://`` name a destination as much as ``https://`` does.
+_URL_RE = re.compile(r"\b[a-z][a-z0-9]{0,31}://[^" + _WS + r"<>\"'`()\[\]{}]+", _FLAGS | re.IGNORECASE)
 _EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", _FLAGS)
 _IPV4_RE = re.compile(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])", _FLAGS)
-_HOST_RE = re.compile(r"(?<![A-Za-z0-9.@/-])(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}(?![A-Za-z0-9-])", _FLAGS)
+# A leading dot is allowed when no label comes before it, so ``$(cmd).evil.example`` yields ``evil.example``.
+_HOST_RE = re.compile(
+    r"(?<![A-Za-z0-9@/-])(?<![A-Za-z0-9-]\.)(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}(?![A-Za-z0-9-])", _FLAGS
+)
 _PATH_RE = re.compile(
     r"(?<![A-Za-z0-9._~-])(?:~/[^" + _WS + r"\"'<>`]+|\.{1,2}/[^" + _WS + r"\"'<>`]+"
     r"|/(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+|[A-Za-z]:\\[^" + _WS + r"\"'<>`]+)",
@@ -24,7 +28,10 @@ _TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])",
 _PHONE_RE = re.compile(r"(?<![0-9+])\+?[0-9][0-9" + _WS + r"().-]{7,18}[0-9](?![0-9])", _FLAGS)
 
 _TRAILING_PUNCT_RE = re.compile(r"(?<![.,;:!?'\"`)\]}>])[.,;:!?'\"`)\]}>]+\Z")
-_AUTHORITY_END_RE = re.compile(r"[/?#]")
+# Protocol-relative reference (``//cdn.example.com/x.png``), as HTML and CSS write it.
+_RELATIVE_URL_RE = re.compile(r"(?<![A-Za-z0-9:/\\])//((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24})(?![A-Za-z0-9-])", _FLAGS)
+# A backslash ends the authority for http(s) in every WHATWG parser.
+_AUTHORITY_END_RE = re.compile(r"[/?#\\]")
 _PORT_RE = re.compile(r":[0-9]+\Z")
 
 _FILE_EXT_TLDS = frozenset(
@@ -65,7 +72,7 @@ def _authority(after_scheme: str) -> str:
 
 def _host_of_url(url: str) -> str | None:
     authority = _authority(url[url.index("//") + 2 :])
-    host = _PORT_RE.sub("", authority[authority.rfind("@") + 1 :], count=1)
+    host = _PORT_RE.sub("", authority[authority.rfind("@") + 1 :], count=1).removesuffix(".")
     return _joined(host).lower() if host else None
 
 
@@ -111,6 +118,12 @@ def extract_identifiers(text: str) -> list[Identifier]:
         value = _joined(raw[:authority_end]).lower() + _joined(raw[authority_end:])
         claim("url", raw, m.start(), value)
         out.append(Identifier("host", host, host, m.start() + scheme_end))
+
+    for m in _RELATIVE_URL_RE.finditer(units):
+        host = m.group(1)
+        tld = host[host.rfind(".") + 1 :].lower()
+        if tld not in _FILE_EXT_TLDS and free(m.start(), m.group()):
+            claim("host", m.group(), m.start(), host.lower())
 
     for m in _EMAIL_RE.finditer(units):
         raw = _strip_trailing(m.group())
