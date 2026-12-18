@@ -2,19 +2,19 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mughalhere/prompt-protection",
   "title": "prompt-protection",
-  "description": "Scan prompts, tool definitions and model output for injection, and guard agent tool calls.",
+  "description": "Tool-call guard: blocks or asks for approval when a send, pay or exec call uses tool-result data.",
   "repository": {
     "url": "https://github.com/mughalhere/prompt-protection",
     "source": "github"
   },
   "websiteUrl": "https://mughalhere.github.io/prompt-protection/",
-  "version": "4.6.0",
+  "version": "4.6.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "prompt-protection",
-      "version": "4.6.0",
+      "version": "4.6.1",
       "transport": {
         "type": "stdio"
       }

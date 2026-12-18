@@ -4,7 +4,7 @@ from prompt_protection.errors import DeferredFeatureError, PromptInjectionError
 from prompt_protection.logging_ import create_console_logger
 from prompt_protection.session import ProtectionSession, create_protection_session
 
-__version__ = "4.6.0"
+__version__ = "4.6.1"
 
 __all__ = [
     "RULES_VERSION",

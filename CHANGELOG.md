@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.6.1] - 2026-12-17
+
+Metadata and docs only. No code change in JS or Python.
+
+### Changed
+- **MCP registry description (`server.json`)** now describes the tool-call guard. It no longer says the server scans for injection.
+- **PyPI keywords:** added `fail-closed` and `provenance`, the two terms the PyPI description already names.
+- **README and Python README:** each opens with a one-sentence answer to "what is prompt-protection". Most section headings are now the questions people search for, such as "Is it a prompt-injection detector?" and "Which agent frameworks does it work with?". The README adds "Why not ask for approval on every send?", with the AgentDojo figures the README already prints.
+- **Python quickstart** (README and `python/README.md`) starts with the guard. It no longer opens with `analyze_prompt` scoring a string.
+- **Bundle sizes in `docs/BENCHMARKS.md` and `docs/ARCHITECTURE.md`** now match the 4.6 build: core 70 KB, `lite` 24 KB, `guard` 82 KB gzipped (were the 4.5 figures 68, 23 and 80 KB). `bench/results.json` is regenerated. The guard stays under its 87 400 B CI gate at 84 060 B.
+- **Latency figures in README, `docs/BENCHMARKS.md` and `docs/FAQ.md`** now match a fresh 4.6.1 run on an idle machine: `checkToolCall` p99 0.45 ms (was 0.29 ms, from the 2026-11-05 run), rule scan p99 0.04 to 0.10 ms (in-the-wild 4.6 ms), classifier p99 0.14 to 0.29 ms. Accuracy figures are unchanged.
+
 ## [4.6.0] - 2026-12-17
 
 The guard now asks before it runs a call that needs confirmation, and a red-team pass closed nine gaps. JS and Python ship together. One behaviour change is breaking for callers of `wrapTools`: see Migration.

@@ -1,6 +1,6 @@
 {
   "name": "prompt-protection",
-  "version": "4.6.0",
+  "version": "4.6.1",
   "mcpName": "io.github.mughalhere/prompt-protection",
   "description": "Tool-call guard for TypeScript agents: asks for approval only when a send, pay or exec call's arguments came from an email, web page or other tool result the user never mentioned. Provenance-tracked, in-process, zero dependencies. Works with the Vercel AI SDK toolApproval, OpenAI Agents and LangChain.js.",
   "license": "MIT",
