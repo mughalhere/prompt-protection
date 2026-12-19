@@ -229,6 +229,16 @@ function riskOf(decision: GuardDecision): ApprovalCard['rendered']['risk'] {
   return 'low';
 }
 
+function lookedUpPhrases(tainted: ApprovalField[], decision: GuardDecision): string[] {
+  const phrases = new Set<string>();
+  for (const field of tainted) {
+    const flow = decision.flows.find((f) => f.path === field.path);
+    if (flow === undefined) continue;
+    phrases.add(`${flow.kind === 'identifier' ? 'this address' : 'this text'} came from \`${flow.sourceTool}\``);
+  }
+  return [...phrases];
+}
+
 /** Human-readable card body; tainted fields are the paths a flow landed on. */
 export function renderApprovalCard(call: ToolCall, decision: GuardDecision): ApprovalCard['rendered'] {
   const leaves: Array<{ path: string; value: string }> = [];
@@ -245,10 +255,10 @@ export function renderApprovalCard(call: ToolCall, decision: GuardDecision): App
   });
   const tainted = fields.filter((f) => f.tainted);
   const tools = [...new Set(decision.flows.map((f) => f.sourceTool))];
-  const summary =
-    `${decision.action}${decision.requiresConfirmation ? ' (needs approval)' : ''}; ` +
-    `${tainted.length} tainted field${tainted.length === 1 ? '' : 's'}` +
-    (tools.length > 0 ? ` from ${tools.join(', ')}` : '');
+  const taintedCount = `${tainted.length} tainted field${tainted.length === 1 ? '' : 's'}`;
+  const phrases = decision.reasons.includes('looked-up-destination') ? lookedUpPhrases(tainted, decision) : [];
+  const tail = phrases.length > 0 ? `; ${phrases.join('; ')}` : tools.length > 0 ? ` from ${tools.join(', ')}` : '';
+  const summary = `${decision.action}${decision.requiresConfirmation ? ' (needs approval)' : ''}; ${taintedCount}${tail}`;
   return {
     title: `${call.toolName} → ${decision.sink}`,
     risk: riskOf(decision),
