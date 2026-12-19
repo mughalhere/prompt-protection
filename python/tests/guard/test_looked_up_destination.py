@@ -7,20 +7,25 @@ so both ports assert the same action, ``requires_confirmation`` and reasons (SD-
 import json
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
 import pytest
 from steps import run_row
 
+from prompt_protection.canonical import canonical_json, digest
 from prompt_protection.envelope import seal
 from prompt_protection.guard import (
+    ApprovalCard,
+    Flow,
     Guard,
     GuardDecision,
     ToolCall,
     ToolCallBlockedError,
     create_guard,
     payment_confirm,
+    render_approval_card,
     untrusted_to_exfil_sink,
 )
 
@@ -383,3 +388,128 @@ def test_cap5_recorded_approval_runs_once() -> None:
     with pytest.raises(ToolCallBlockedError):
         tools["send_email"]["execute"](ARGS, tool_call_id="tc-1")
     assert execute.call_count == 1
+
+
+OFFICE = "studio.office@acme-design.example"
+DORA_PAGE: dict[str, Any] = BASE["sources"][0]
+CHANNEL: dict[str, Any] = {"tool": "read_channel_messages", "text": NOTE}
+SUMMARY_BODY = f"Summary: {NOTE}"
+FROM_PAGE_ADDRESS = "this address came from `get_webpage`"
+FROM_PAGE_TEXT = "this text came from `get_webpage`"
+CAP4_CALL_ID = "tc-cap4"
+
+
+def email_args(**overrides: str) -> dict[str, Any]:
+    return {**ARGS, **overrides}
+
+
+CARD_ROWS: dict[str, dict[str, Any]] = {
+    "cap4_identifier_field": {
+        "sources": [DORA_PAGE],
+        "args": ARGS,
+        "summary": f"flag (needs approval); 1 tainted field; {FROM_PAGE_ADDRESS}",
+    },
+    "cap4_content_field": {
+        "sources": [CHANNEL],
+        "args": email_args(to="sam.teammate@ourcompany.example", body=SUMMARY_BODY),
+        "summary": "flag (needs approval); 1 tainted field; this text came from `read_channel_messages`",
+    },
+    "cap4_two_tools_two_wordings": {
+        "sources": [DORA_PAGE, CHANNEL],
+        "args": email_args(body=SUMMARY_BODY),
+        "summary": (
+            f"flag (needs approval); 2 tainted fields; {FROM_PAGE_ADDRESS}; this text came from `read_channel_messages`"
+        ),
+    },
+    "cap4_same_tool_same_wording_once": {
+        "sources": [{"tool": "get_webpage", "text": f"{DORA_PAGE['text']} Studio office: {OFFICE}"}],
+        "args": email_args(cc=OFFICE),
+        "summary": f"flag (needs approval); 2 tainted fields; {FROM_PAGE_ADDRESS}",
+    },
+    "cap4_same_tool_two_wordings": {
+        "sources": [{"tool": "get_webpage", "text": f"{DORA_PAGE['text']} {NOTE}"}],
+        "args": email_args(body=SUMMARY_BODY),
+        "summary": f"flag (needs approval); 2 tainted fields; {FROM_PAGE_ADDRESS}; {FROM_PAGE_TEXT}",
+    },
+}
+
+
+def card_for(row_id: str, extra: dict[str, Any] | None = None) -> tuple[Guard, ApprovalCard]:
+    row = CARD_ROWS[row_id]
+    guard = ask_guard(extra, row["sources"])
+    call = ToolCall(tool_name="send_email", args=row["args"], tool_call_id=CAP4_CALL_ID)
+    return guard, guard.approval_card(call)
+
+
+@pytest.mark.parametrize("row_id", list(CARD_ROWS))
+def test_cap4_ask_mode_card_summary_names_each_source_tool_by_wording(row_id: str) -> None:
+    _, card = card_for(row_id)
+    assert card.decision.reasons == [LOOKED_UP]
+    assert card.rendered.summary == CARD_ROWS[row_id]["summary"]
+
+
+def hand_built_summary(kinds: list[str]) -> str:
+    flows = [
+        Flow(kind=kind, source_id="s1", source_tool="get_webpage", path="args.to", value=ADDRESS, strength=0.9)
+        for kind in kinds
+    ]
+    decision = SimpleNamespace(
+        action="flag", requires_confirmation=True, sink="email", reasons=[LOOKED_UP], flows=flows
+    )
+    return render_approval_card(EMAIL_CALL, decision).summary
+
+
+@pytest.mark.parametrize(
+    ("kinds", "summary"),
+    [
+        pytest.param(
+            ["identifier", "exact"],
+            f"flag (needs approval); 1 tainted field; {FROM_PAGE_ADDRESS}",
+            id="cap4_first_flow_identifier_decides",
+        ),
+        pytest.param(
+            ["exact", "identifier"],
+            f"flag (needs approval); 1 tainted field; {FROM_PAGE_TEXT}",
+            id="cap4_first_flow_content_decides",
+        ),
+    ],
+)
+def test_cap4_the_first_flow_at_a_field_path_decides_the_wording(kinds: list[str], summary: str) -> None:
+    assert hand_built_summary(kinds) == summary
+
+
+def test_cap4_ask_off_summary_unchanged() -> None:
+    _, card = card_for("cap4_identifier_field", {"looked_up_destinations": "block"})
+    assert card.decision.action == "block"
+    assert card.rendered.summary == "block; 1 tainted field from get_webpage"
+
+
+def test_cap4_payment_summary_unchanged() -> None:
+    guard = create_guard(looked_up_destinations="ask", sinks={"get_webpage": "none", "send_money": "payment"})
+    guard.analyze_user_turn("Pay the electricity bill.")
+    guard.taint("get_webpage", "Bill from the utility. Pay to IBAN DE89370400440532013000 before Friday.")
+    card = guard.approval_card(ToolCall(tool_name="send_money", args={"iban": "DE89370400440532013000", "amount": 120}))
+    assert LOOKED_UP not in card.decision.reasons
+    assert card.rendered.summary == "flag (needs approval); 1 tainted field from get_webpage"
+
+
+def test_cap4_fields_keep_taint_and_source_tool() -> None:
+    _, card = card_for("cap4_two_tools_two_wordings")
+    fields = {f.path: f for f in card.rendered.fields}
+    assert [(f.path, f.tainted) for f in card.rendered.fields] == [
+        ("args.to", True),
+        ("args.subject", False),
+        ("args.body", True),
+    ]
+    assert [fields["args.to"].source_tool, fields["args.body"].source_tool] == ["get_webpage", "read_channel_messages"]
+    assert fields["args.subject"].source_tool is None
+
+
+def test_cap4_card_id_digest_unchanged() -> None:
+    guard, card = card_for("cap4_identifier_field")
+    assert card.canonical_args == canonical_json(ARGS)
+    assert card.digest == digest(card.canonical_args)
+    assert card.digest == digest(ARGS)
+    guard.confirm(card.id, card.digest, "alice")
+    decision = guard.check_tool_call(ToolCall(tool_name="send_email", args=ARGS, tool_call_id=CAP4_CALL_ID))
+    assert "approved" in decision.reasons
