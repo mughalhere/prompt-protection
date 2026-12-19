@@ -23,6 +23,7 @@ JS_DECISION_REASONS = [
     "budget-exceeded",
     "envelope-invalid",
     "handoff-untrusted",
+    "looked-up-destination",
     "internal-error",
 ]
 
