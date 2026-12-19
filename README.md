@@ -67,7 +67,7 @@ Runnable examples for the Vercel AI SDK, LangChain.js, the OpenAI Agents SDK (Py
 
 ### Ask instead of block when the agent looked up the recipient
 
-By default, the guard blocks an email or message when its recipient came from a tool result, such as a contact page the agent read. Set `lookedUpDestinations: 'ask'` to ask a human to confirm that one case instead.
+By default, the guard blocks an email or message when untrusted data reaches a destination the user did not name. One example is a recipient from a contact page the agent read. Set `lookedUpDestinations: 'ask'` to ask a human to confirm that email or message instead. This covers a looked-up recipient and a tainted body alike.
 
 ```ts
 const guard = createGuard({ sinks: { send_email: 'email' }, lookedUpDestinations: 'ask' });

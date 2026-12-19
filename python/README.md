@@ -48,7 +48,7 @@ The API is synchronous. Results are dataclasses with snake_case fields. Each res
 
 ## How do I ask instead of block for a looked-up recipient?
 
-By default, the guard blocks an email or message when its recipient came from a tool result, such as a contact page. Pass `looked_up_destinations="ask"` to `create_guard` to ask a human to confirm that one case instead. The default is `"block"`, and any other value acts as `"block"`.
+By default, the guard blocks an email or message when untrusted data reaches a destination the user did not name. One example is a recipient from a contact page. Pass `looked_up_destinations="ask"` to `create_guard` to ask a human to confirm that email or message instead. This covers a looked-up recipient and a tainted body alike. The default is `"block"`, and any other value acts as `"block"`.
 
 ```python
 from prompt_protection.guard import ToolCall, create_guard

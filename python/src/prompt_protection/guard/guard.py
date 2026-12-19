@@ -897,8 +897,8 @@ def create_guard(
     ``budgets``, ``min_containment`` and ``annotations_default``. An option that is not ``None`` beats the preset
     and an unknown preset raises ``TypeError``. ``mode="observe"`` returns ``allow`` for every call and keeps the
     verdict enforce mode would have applied in ``observed_action``.
-    ``looked_up_destinations="ask"`` confirms, instead of blocking, an email or message whose recipient came
-    from a tool result. Any other value behaves as ``"block"``.
+    ``looked_up_destinations="ask"`` confirms, instead of blocking, an email or message when untrusted data
+    reaches a destination the user did not name. Any other value behaves as ``"block"``.
     """
     forwarded = resolve_preset({k: v for k, v in locals().items() if k not in ("session", "inherit")})
     policies = forwarded.get("policies")

@@ -48,7 +48,7 @@ const guard = createGuard({ preset: 'balanced', sinks: { http_post: 'network' } 
 | `budgets` | `BudgetOptions` | off | Call, repeat, depth and cost limits. See [Budget options](#budget-options). |
 | `preset` | `'strict' \| 'balanced' \| 'permissive'` | none (same as `balanced`) | A bundle of defaults. Explicit options always win. |
 | `mode` | `'enforce' \| 'observe'` | `'enforce'` | `observe` records the verdict in `observedAction` and always allows. |
-| `lookedUpDestinations` | `'block' \| 'ask'` | `'block'` | `ask` confirms, instead of blocking, an email or message whose recipient came from a tool result. The reason is `looked-up-destination`. Network and unknown sinks still block with `untrusted-to-exfil-sink`. File-write and exec sinks still block with `untrusted-to-exec`. Any other value acts as `'block'`. |
+| `lookedUpDestinations` | `'block' \| 'ask'` | `'block'` | `ask` confirms, instead of blocking, an email or message when untrusted data reaches the sink and the user did not name every destination. The reason is `looked-up-destination`. Network and unknown sinks still block with `untrusted-to-exfil-sink`. File-write and exec sinks still block with `untrusted-to-exec`. Any other value acts as `'block'`. |
 
 Logging keys inherited from `LoggingOptions`:
 
@@ -242,7 +242,7 @@ Ask mode swaps only the built-in `untrusted-to-exfil-sink` policy for an email a
 - A flow from a source that scored as injection still blocks with `injection-source-flow`.
 - Lineage, envelope, handoff, plan, lock, drift, budget and approval-mismatch blocks still block.
 
-Every preset keeps the built-in policy, so `lookedUpDestinations: 'ask'` works with `strict`, `balanced` and `permissive`. A custom `policies` list without the built-in policy has nothing to swap. The approval card then reads `this address came from` or `this text came from`, followed by the tool name.
+Every preset keeps the built-in policy, so `lookedUpDestinations: 'ask'` works with `strict`, `balanced` and `permissive`. Under `permissive`, the ask-mode decision stays a confirmation. A custom `policies` list without the built-in policy has nothing to swap. In ask mode, the approval card reads `this address came from` or `this text came from`, followed by the tool name.
 
 The most severe verdict wins. Ties go to list order. A policy that throws blocks under `failMode: 'closed'` and is skipped under `'open'`.
 
