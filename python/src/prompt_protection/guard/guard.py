@@ -74,7 +74,7 @@ from prompt_protection.guard.pin import (
     tool_identities,
     verify_tools,
 )
-from prompt_protection.guard.policy import DEFAULT_POLICIES, with_looked_up_ask
+from prompt_protection.guard.policy import DEFAULT_POLICIES, _with_looked_up_ask
 from prompt_protection.guard.presets import GuardPreset, resolve_preset
 from prompt_protection.guard.provenance import (
     FlowThresholds,
@@ -916,7 +916,7 @@ def create_guard(
     forwarded["trusted_identifiers"] = trusted
     guard_policies = DEFAULT_POLICIES if policies is None else policies
     if looked_up_destinations == "ask":
-        guard_policies = with_looked_up_ask(guard_policies)
+        guard_policies = _with_looked_up_ask(guard_policies)
     guard = Guard(
         session=chosen,
         analyze_options=options,

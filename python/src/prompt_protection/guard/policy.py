@@ -112,7 +112,7 @@ def _untrusted_to_exfil_sink_narrow(ctx: PolicyContext) -> PolicyAction | None:
     return "block" if _looked_up_risk(ctx) and ctx.sink not in _ASK_SINKS else None
 
 
-def with_looked_up_ask(policies: Sequence[GuardPolicy]) -> list[GuardPolicy]:
+def _with_looked_up_ask(policies: Sequence[GuardPolicy]) -> list[GuardPolicy]:
     """Return a new list where the built-in exfil policy, matched by identity, becomes the ask pair."""
     swapped: list[GuardPolicy] = []
     for policy in policies:
