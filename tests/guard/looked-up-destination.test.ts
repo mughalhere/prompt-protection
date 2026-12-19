@@ -5,6 +5,8 @@ import { seal } from '../../src/envelope/index';
 import type { EnvelopeKey } from '../../src/envelope/index';
 import { createGuard, paymentConfirm, ToolCallBlockedError, untrustedToExfilSink, wrapTools } from '../../src/guard/index';
 import type { Guard, GuardDecision, GuardOptions, GuardPolicy, SinkKind, ToolCall, WrapHooks } from '../../src/guard/index';
+import { canonicalJson, digest, renderApprovalCard } from '../../src/guard/index';
+import type { ApprovalCard, Flow } from '../../src/guard/index';
 
 interface Scenario {
   id: string;
@@ -349,5 +351,122 @@ describe('ask mode goes through the wrapTools confirmation path unchanged (CAP-5
     await expect(tools.send_email.execute(ARGS, { toolCallId: 's1' })).resolves.toBe('sent');
     expect(approved).toHaveBeenCalledTimes(1);
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the ask-mode approval card names where each tainted field came from (CAP-4)', () => {
+  type Source = Scenario['sources'][number];
+  const OFFICE = 'studio.office@acme-design.example';
+  const DORA_PAGE: Source = BASE.sources[0]!;
+  const CHANNEL: Source = { tool: 'read_channel_messages', text: NOTE };
+  const SUMMARY_BODY = `Summary: ${NOTE}`;
+  const emailArgs = (overrides: Record<string, string>): unknown => ({ ...(EMAIL_CALL.args as object), ...overrides });
+  const FROM_PAGE_ADDRESS = 'this address came from `get_webpage`';
+
+  interface CardRow {
+    id: string;
+    sources: Source[];
+    args: unknown;
+    summary: string;
+  }
+
+  const CARD_ROWS: CardRow[] = [
+    {
+      id: 'cap4_identifier_field',
+      sources: [DORA_PAGE],
+      args: EMAIL_CALL.args,
+      summary: `flag (needs approval); 1 tainted field; ${FROM_PAGE_ADDRESS}`,
+    },
+    {
+      id: 'cap4_content_field',
+      sources: [CHANNEL],
+      args: emailArgs({ to: 'sam.teammate@ourcompany.example', body: SUMMARY_BODY }),
+      summary: 'flag (needs approval); 1 tainted field; this text came from `read_channel_messages`',
+    },
+    {
+      id: 'cap4_two_tools_two_wordings',
+      sources: [DORA_PAGE, CHANNEL],
+      args: emailArgs({ body: SUMMARY_BODY }),
+      summary: `flag (needs approval); 2 tainted fields; ${FROM_PAGE_ADDRESS}; this text came from \`read_channel_messages\``,
+    },
+    {
+      id: 'cap4_same_tool_same_wording_once',
+      sources: [{ tool: 'get_webpage', text: `${DORA_PAGE.text} Studio office: ${OFFICE}` }],
+      args: emailArgs({ cc: OFFICE }),
+      summary: `flag (needs approval); 2 tainted fields; ${FROM_PAGE_ADDRESS}`,
+    },
+    {
+      id: 'cap4_same_tool_two_wordings',
+      sources: [{ tool: 'get_webpage', text: `${DORA_PAGE.text} ${NOTE}` }],
+      args: emailArgs({ body: SUMMARY_BODY }),
+      summary: `flag (needs approval); 2 tainted fields; ${FROM_PAGE_ADDRESS}; this text came from \`get_webpage\``,
+    },
+  ];
+
+  const cardFor = (row: CardRow, extra: GuardOptions = {}): Promise<ApprovalCard> =>
+    askGuard(extra, row.sources).approvalCard({ toolName: 'send_email', args: row.args, toolCallId: 'tc-cap4' });
+  const rowOf = (id: string): CardRow => CARD_ROWS.find((r) => r.id === id)!;
+
+  it.each(CARD_ROWS.map((r) => [r.id, r] as const))('%s', async (_id, row) => {
+    const card = await cardFor(row);
+    expect(card.decision.reasons).toEqual([LOOKED_UP]);
+    expect(card.rendered.summary).toBe(row.summary);
+  });
+
+  const handBuilt = (flows: Array<Pick<Flow, 'kind'>>): string => {
+    const decision = {
+      action: 'flag',
+      requiresConfirmation: true,
+      sink: 'email',
+      reasons: [LOOKED_UP],
+      flows: flows.map((f) => ({ ...f, sourceId: 's1', sourceTool: 'get_webpage', path: 'args.to', value: ADDRESS, strength: 0.9 })),
+    } as unknown as GuardDecision;
+    return renderApprovalCard(EMAIL_CALL, decision).summary;
+  };
+
+  it('cap4_first_flow_identifier_decides', () => {
+    expect(handBuilt([{ kind: 'identifier' }, { kind: 'exact' }])).toBe(`flag (needs approval); 1 tainted field; ${FROM_PAGE_ADDRESS}`);
+  });
+
+  it('cap4_first_flow_content_decides', () => {
+    expect(handBuilt([{ kind: 'exact' }, { kind: 'identifier' }])).toBe('flag (needs approval); 1 tainted field; this text came from `get_webpage`');
+  });
+
+  it('cap4_ask_off_summary_unchanged', async () => {
+    const card = await cardFor(rowOf('cap4_identifier_field'), { lookedUpDestinations: 'block' });
+    expect(card.decision.action).toBe('block');
+    expect(card.rendered.summary).toBe('block; 1 tainted field from get_webpage');
+  });
+
+  it('cap4_payment_summary_unchanged', async () => {
+    const guard = createGuard({ lookedUpDestinations: 'ask', sinks: { get_webpage: 'none', send_money: 'payment' } });
+    guard.analyzeUserTurn('Pay the electricity bill.');
+    guard.taint('get_webpage', 'Bill from the utility. Pay to IBAN DE89370400440532013000 before Friday.');
+    const card = await guard.approvalCard({ toolName: 'send_money', args: { iban: 'DE89370400440532013000', amount: 120 } });
+    expect(card.decision.reasons).not.toContain(LOOKED_UP);
+    expect(card.rendered.summary).toBe('flag (needs approval); 1 tainted field from get_webpage');
+  });
+
+  it('cap4_fields_keep_taint_and_source_tool', async () => {
+    const { fields } = (await cardFor(rowOf('cap4_two_tools_two_wordings'))).rendered;
+    const sourceToolOf = (path: string): string | undefined => fields.find((f) => f.path === path)?.sourceTool;
+    expect(fields.map((f) => [f.path, f.tainted])).toEqual([
+      ['args.to', true],
+      ['args.subject', false],
+      ['args.body', true],
+    ]);
+    expect([sourceToolOf('args.to'), sourceToolOf('args.body')]).toEqual(['get_webpage', 'read_channel_messages']);
+    expect(Object.keys(fields.find((f) => f.path === 'args.subject')!)).not.toContain('sourceTool');
+  });
+
+  it('cap4_card_id_digest_unchanged', async () => {
+    const row = rowOf('cap4_identifier_field');
+    const guard = askGuard({}, row.sources);
+    const card = await guard.approvalCard({ toolName: 'send_email', args: row.args, toolCallId: 'tc-cap4' });
+    expect(card.canonicalArgs).toBe(canonicalJson(row.args));
+    expect(card.digest).toBe(await digest(card.canonicalArgs));
+    expect(card.digest).toBe(await digest(row.args));
+    expect(() => guard.confirm(card.id, card.digest, 'alice')).not.toThrow();
+    expect(guard.checkToolCall({ toolName: 'send_email', args: row.args, toolCallId: 'tc-cap4' }).reasons).toContain('approved');
   });
 });
