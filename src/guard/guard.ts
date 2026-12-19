@@ -8,7 +8,7 @@ import { canonicalJson, digest } from '../utils/canonical.js';
 import { randomHex } from '../utils/random.js';
 import { RULES_VERSION } from '../patterns/version.js';
 import { checkToolCall as runCheck } from './check.js';
-import { DEFAULT_POLICIES } from './policy.js';
+import { DEFAULT_POLICIES, withLookedUpAsk } from './policy.js';
 import { SourceIndex, addOverflowIdentifiers, containmentOf, identifierValues, revealTags, stringifyValue } from './provenance.js';
 import type { TrustState } from './provenance.js';
 import { createSinkResolver } from './sinks.js';
@@ -83,7 +83,8 @@ export function createGuard(rawOptions: GuardOptions = {}): Guard {
   const session: ProtectionSession = options.session ?? createProtectionSession(options.analyzeOptions ?? {});
   const logging = pickLogging(options);
   const resolveSink = createSinkResolver(options.sinks);
-  const policies = options.policies ?? DEFAULT_POLICIES;
+  const basePolicies = options.policies ?? DEFAULT_POLICIES;
+  const policies = options.lookedUpDestinations === 'ask' ? withLookedUpAsk(basePolicies) : basePolicies;
   const thresholds = {
     minContainment: options.minContainment ?? DEFAULT_MIN_CONTAINMENT,
     minCharContainment: options.minCharContainment ?? DEFAULT_MIN_CHAR_CONTAINMENT,

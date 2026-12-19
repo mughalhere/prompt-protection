@@ -201,6 +201,8 @@ export interface GuardOptions extends LoggingOptions {
    * (no same-turn flags, payment flags, heuristic annotations). Explicit options always win.
    */
   preset?: 'strict' | 'balanced' | 'permissive';
+  /** `ask` confirms, instead of blocking, an email or message whose recipient came from a tool result. Default `block`. */
+  lookedUpDestinations?: 'block' | 'ask';
   /** `observe` records the verdict in `observedAction` and never enforces; default `enforce`. */
   mode?: 'enforce' | 'observe';
 }

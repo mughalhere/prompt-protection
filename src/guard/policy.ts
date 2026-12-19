@@ -36,6 +36,27 @@ export const untrustedToExfilSink: GuardPolicy = {
   evaluate: (ctx) => (exfilRisk(ctx) && ctx.flows.length > 0 ? 'block' : null),
 };
 
+const ASK_SINKS: ReadonlySet<string> = new Set(['email', 'message']);
+
+function lookedUpRisk(ctx: PolicyContext): boolean {
+  return exfilRisk(ctx) && ctx.flows.length > 0;
+}
+
+const lookedUpDestination: GuardPolicy = {
+  id: 'looked-up-destination',
+  evaluate: (ctx) => (lookedUpRisk(ctx) && ASK_SINKS.has(ctx.sink) ? 'confirm' : null),
+};
+
+const untrustedToExfilSinkNarrow: GuardPolicy = {
+  id: 'untrusted-to-exfil-sink',
+  evaluate: (ctx) => (lookedUpRisk(ctx) && !ASK_SINKS.has(ctx.sink) ? 'block' : null),
+};
+
+/** Local copy of `policies` where the built-in exfil policy, matched by identity, becomes the ask pair. */
+export function withLookedUpAsk(policies: readonly GuardPolicy[]): readonly GuardPolicy[] {
+  return policies.flatMap((p) => (p === untrustedToExfilSink ? [lookedUpDestination, untrustedToExfilSinkNarrow] : [p]));
+}
+
 export const untrustedToExec: GuardPolicy = {
   id: 'untrusted-to-exec',
   evaluate: (ctx) => (EXEC_SINKS.has(ctx.sink) && execRisk(ctx) ? 'block' : null),

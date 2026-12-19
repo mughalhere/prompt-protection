@@ -22,6 +22,7 @@ export type DecisionReason =
   | 'tool-drift' // 4.2
   | 'budget-exceeded' // 4.2
   | 'envelope-invalid' // 4.4
+  | 'looked-up-destination' // 4.7
   | 'internal-error'
   | AnyString; // open union, see docs/API_STABILITY.md
 
@@ -44,6 +45,7 @@ export const DECISION_REASONS: readonly DecisionReason[] = [
   'budget-exceeded',
   'envelope-invalid',
   'handoff-untrusted',
+  'looked-up-destination',
   'internal-error',
 ];
 
