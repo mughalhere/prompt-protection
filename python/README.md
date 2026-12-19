@@ -2,7 +2,7 @@
 
 prompt-protection is a tool-call guard for Python agents. It blocks or escalates a tool call when the call's arguments came from untrusted tool results, such as an email or a web page. It fails closed. It is the Python port of the [`prompt-protection`](https://www.npmjs.com/package/prompt-protection) npm package.
 
-The package is a Preview tier release with no runtime dependencies. It has parity with the JS 4.6 minor and gives identical decisions on the published corpus.
+The package is a Preview tier release with no runtime dependencies. It has parity with the JS 4.7 minor and gives identical decisions on the published corpus.
 
 ## How do I install it?
 
@@ -105,7 +105,7 @@ protected = protect(guard, fail_mode="closed", score_input=True)
 
 ## Which npm version does it match?
 
-Versions are lockstep with the npm package. The Python package has parity with JS minor 4.6.
+Versions are lockstep with the npm package. The Python package has parity with JS minor 4.7.
 
 One stable `v*` tag publishes both npm and PyPI. A pre-release tag publishes npm only. A Python-only fix ships in the next shared patch, and npm republishes unchanged.
 

@@ -2,7 +2,7 @@
 
 > Tool-call guard for JavaScript and TypeScript AI agents. It tracks which data came from untrusted tool results and blocks tool calls that would send that data to the network, email, a shell, files or payments. It fails closed, runs in-process and has zero runtime dependencies. Text detection for prompts and model output is included as one component.
 
-The guard follows the CaMeL capability model. Tool results are tainted as untrusted. Destinations the user names are trusted. Each model-proposed tool call is checked against provenance policy before it runs. Install with `npm install prompt-protection`. Import the guard from `prompt-protection/guard`. Package version: 4.6.1. Node 20 or later, MIT licence. A Python port is on PyPI as `prompt-protection` (preview tier).
+The guard follows the CaMeL capability model. Tool results are tainted as untrusted. Destinations the user names are trusted. Each model-proposed tool call is checked against provenance policy before it runs. Install with `npm install prompt-protection`. Import the guard from `prompt-protection/guard`. Package version: 4.7.0. Node 20 or later, MIT licence. A Python port is on PyPI as `prompt-protection` (preview tier).
 
 The guard is a policy layer, not an isolation boundary. It misses paraphrase that shares no identifiers with its source, flows through model hidden state and sources you never register. Use it next to least-privilege tool access and human approval.
 
