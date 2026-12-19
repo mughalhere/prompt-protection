@@ -22,6 +22,7 @@ DECISION_REASONS: tuple[DecisionReason, ...] = (
     "budget-exceeded",
     "envelope-invalid",
     "handoff-untrusted",
+    "looked-up-destination",
     "internal-error",
 )
 

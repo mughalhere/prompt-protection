@@ -95,6 +95,34 @@ def untrusted_to_exfil_sink(ctx: PolicyContext) -> PolicyAction | None:
     return "block" if _exfil_risk(ctx) and len(ctx.flows) > 0 else None
 
 
+_ASK_SINKS = frozenset({"email", "message"})
+
+
+def _looked_up_risk(ctx: PolicyContext) -> bool:
+    return _exfil_risk(ctx) and len(ctx.flows) > 0
+
+
+@_policy("looked-up-destination")
+def _looked_up_destination(ctx: PolicyContext) -> PolicyAction | None:
+    return "confirm" if _looked_up_risk(ctx) and ctx.sink in _ASK_SINKS else None
+
+
+@_policy("untrusted-to-exfil-sink")
+def _untrusted_to_exfil_sink_narrow(ctx: PolicyContext) -> PolicyAction | None:
+    return "block" if _looked_up_risk(ctx) and ctx.sink not in _ASK_SINKS else None
+
+
+def with_looked_up_ask(policies: Sequence[GuardPolicy]) -> list[GuardPolicy]:
+    """Return a new list where the built-in exfil policy, matched by identity, becomes the ask pair."""
+    swapped: list[GuardPolicy] = []
+    for policy in policies:
+        if policy is untrusted_to_exfil_sink:
+            swapped.extend((_looked_up_destination, _untrusted_to_exfil_sink_narrow))
+        else:
+            swapped.append(policy)
+    return swapped
+
+
 @_policy("untrusted-to-exec")
 def untrusted_to_exec(ctx: PolicyContext) -> PolicyAction | None:
     return "block" if ctx.sink in EXEC_SINKS and _exec_risk(ctx) else None

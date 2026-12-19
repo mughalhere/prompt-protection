@@ -75,6 +75,10 @@ _BECAUSE: dict[str, Callable[[GuardDecision], str]] = {
     "tool-drift": _drift,
     "budget-exceeded": _budget,
     "envelope-invalid": _fixed("a sealed envelope failed verification, so its payload is treated as blocked"),
+    "looked-up-destination": lambda d: (
+        f"a destination or text taken from a tool result reaches an exfil sink ({d.sink}); "
+        "ask mode asks a human to confirm"
+    ),
     "internal-error": _fixed("the guard itself threw; the verdict comes from fail_mode"),
 }
 
