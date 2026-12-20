@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { seal } from '../../src/envelope/index';
 import type { EnvelopeKey } from '../../src/envelope/index';
 import { createGuard, paymentConfirm, ToolCallBlockedError, untrustedToExfilSink, wrapTools } from '../../src/guard/index';
+import { DEFAULT_POLICIES, PERMISSIVE_POLICIES, STRICT_POLICIES } from '../../src/guard/index';
+import { withLookedUpAsk } from '../../src/guard/policy';
 import type { Guard, GuardDecision, GuardOptions, GuardPolicy, SinkKind, ToolCall, WrapHooks } from '../../src/guard/index';
 import { canonicalJson, digest, renderApprovalCard } from '../../src/guard/index';
 import type { ApprovalCard, Flow } from '../../src/guard/index';
@@ -468,5 +470,45 @@ describe('the ask-mode approval card names where each tainted field came from (C
     expect(card.digest).toBe(await digest(row.args));
     expect(() => guard.confirm(card.id, card.digest, 'alice')).not.toThrow();
     expect(guard.checkToolCall({ toolName: 'send_email', args: row.args, toolCallId: 'tc-cap4' }).reasons).toContain('approved');
+  });
+});
+
+describe('withLookedUpAsk replaces only the built-in exfil policy object (CAP-2)', () => {
+  const BUILTIN_LISTS: Array<[string, readonly GuardPolicy[]]> = [
+    ['default', DEFAULT_POLICIES],
+    ['strict', STRICT_POLICIES],
+    ['permissive', PERMISSIVE_POLICIES],
+  ];
+  const OTHER_LISTS: Array<[string, readonly GuardPolicy[]]> = [
+    ['custom_same_id', [paymentConfirm, customSameId]],
+    ['custom_same_id_first', [customSameId, paymentConfirm]],
+    ['no_exfil_policy', [paymentConfirm]],
+    ['empty', []],
+  ];
+
+  function expectSameMembers(actual: readonly GuardPolicy[], expected: readonly GuardPolicy[]): void {
+    expect(actual).toHaveLength(expected.length);
+    actual.forEach((p, i) => expect(p).toBe(expected[i]));
+  }
+
+  it.each(BUILTIN_LISTS)('cap2_swap_pair_takes_builtin_slot_%s', (_name, list) => {
+    const slot = list.indexOf(untrustedToExfilSink);
+    expect(slot).toBeGreaterThanOrEqual(0);
+    const result = withLookedUpAsk(list);
+    expect(result.slice(slot, slot + 2).map((p) => p.id)).toEqual([LOOKED_UP, 'untrusted-to-exfil-sink']);
+    expect(result).not.toContain(untrustedToExfilSink);
+    expectSameMembers(result.slice(0, slot), list.slice(0, slot));
+    expectSameMembers(result.slice(slot + 2), list.slice(slot + 1));
+  });
+
+  it.each([...BUILTIN_LISTS, ...OTHER_LISTS])('cap2_swap_returns_new_array_and_keeps_input_%s', (_name, list) => {
+    const before = [...list];
+    const result = withLookedUpAsk(list);
+    expect(result).not.toBe(list);
+    expectSameMembers(list, before);
+  });
+
+  it.each(OTHER_LISTS)('cap2_swap_keeps_list_without_builtin_object_%s', (_name, list) => {
+    expectSameMembers(withLookedUpAsk(list), list);
   });
 });
