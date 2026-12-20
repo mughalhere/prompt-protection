@@ -34,6 +34,8 @@ const BECAUSE: Record<string, (d: GuardDecision) => string> = {
   'tool-drift': (d) => `the pinned definition of ${d.toolName} changed (${d.lock?.drift?.kind ?? 'changed'})`,
   'budget-exceeded': (d) => `budget exceeded: ${(d.budget?.exceeded ?? []).join(', ') || 'a configured limit'}`,
   'envelope-invalid': () => 'a sealed envelope failed verification, so its payload is treated as blocked',
+  'looked-up-destination': (d) =>
+    `a destination or text taken from a tool result reaches an exfil sink (${d.sink}); ask mode asks a human to confirm`,
   'internal-error': () => 'the guard itself threw; the verdict comes from failMode',
 };
 

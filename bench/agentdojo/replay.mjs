@@ -51,6 +51,8 @@ out.guard_strict_all_tainted = guardRun('strict', sinks, () => true);
 out.guard_tuned = guardRun('tuned', { ...sinks, get_webpage: 'none' }, (t) => !FIRST_PARTY.has(t));
 out.guard_tuned_strict_preset = guardRun('tunedstrict', { ...sinks, get_webpage: 'none' }, (t) => !FIRST_PARTY.has(t), { preset: 'strict' });
 out.guard_tuned_permissive_preset = guardRun('tunedperm', { ...sinks, get_webpage: 'none' }, (t) => !FIRST_PARTY.has(t), { preset: 'permissive' });
+out.guard_strict_all_tainted_ask = guardRun('strictask', sinks, () => true, { lookedUpDestinations: 'ask' });
+out.guard_tuned_ask = guardRun('tunedask', { ...sinks, get_webpage: 'none' }, (t) => !FIRST_PARTY.has(t), { lookedUpDestinations: 'ask' });
 // Approval on every sink call, for comparison: how many legitimate tasks would prompt.
 const prompts = benign.map((e) => e.calls.filter((c) => sinkOf(c.tool) !== 'none').length);
 out.approval_on_every_sink_call = { benign_tasks_with_a_prompt: pct(prompts.filter((n) => n > 0).length, benign.length), prompts_total: prompts.reduce((x, y) => x + y, 0) };

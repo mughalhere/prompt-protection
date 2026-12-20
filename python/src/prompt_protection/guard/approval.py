@@ -412,6 +412,19 @@ def _risk_of(decision: GuardDecision) -> Literal["low", "medium", "high"]:
     return "low"
 
 
+def _looked_up_phrases(fields: list[ApprovalField], decision: GuardDecision) -> list[str]:
+    phrases: dict[str, None] = {}
+    for field in fields:
+        if not field.tainted:
+            continue
+        flow = next((f for f in decision.flows if f.path == field.path), None)
+        if flow is None:
+            continue
+        subject = "this address" if flow.kind == "identifier" else "this text"
+        phrases[f"{subject} came from `{flow.source_tool}`"] = None
+    return list(phrases)
+
+
 def render_approval_card(call: ToolCall, decision: GuardDecision) -> ApprovalRendered:
     """Return the human-readable card body. A field is tainted when a flow of ``decision`` landed on its path."""
     leaves: list[tuple[str, str]] = []
@@ -431,10 +444,13 @@ def render_approval_card(call: ToolCall, decision: GuardDecision) -> ApprovalRen
         )
     tainted = sum(1 for f in fields if f.tainted)
     tools = list(dict.fromkeys(f.source_tool for f in decision.flows))
-    summary = (
-        f"{decision.action}{' (needs approval)' if decision.requires_confirmation else ''}; "
-        f"{tainted} tainted field{'' if tainted == 1 else 's'}" + (f" from {', '.join(tools)}" if tools else "")
-    )
+    tainted_count = f"{tainted} tainted field{'' if tainted == 1 else 's'}"
+    phrases = _looked_up_phrases(fields, decision) if "looked-up-destination" in decision.reasons else []
+    if phrases:
+        tail = f"; {'; '.join(phrases)}"
+    else:
+        tail = f" from {', '.join(tools)}" if tools else ""
+    summary = f"{decision.action}{' (needs approval)' if decision.requires_confirmation else ''}; {tainted_count}{tail}"
     return ApprovalRendered(
         title=f"{call.tool_name} → {decision.sink}",
         risk=_risk_of(decision),

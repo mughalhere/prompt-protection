@@ -36,7 +36,7 @@ Find the page for what you want to do. The [main README](../README.md) has the i
 
 | Page | Contents |
 |---|---|
-| [GUARD_REFERENCE.md](GUARD_REFERENCE.md) | Every guard method, all 19 `GuardOptions` keys, presets, decision shape, reason codes, `redact` |
+| [GUARD_REFERENCE.md](GUARD_REFERENCE.md) | Every guard method, all 20 `GuardOptions` keys, presets, decision shape, reason codes, `redact` |
 | [GUARD.md](GUARD.md) | Advanced guard usage with worked examples, standards, observability, failure semantics, runtimes |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Framework adapters, the MCP server and its 7 tools, middleware |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The decision path, the default policy order, spotlighting, canaries, where text detection fits |

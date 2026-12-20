@@ -65,6 +65,30 @@ try {
 
 Runnable examples for the Vercel AI SDK, LangChain.js, the OpenAI Agents SDK (Python) and Claude Agent SDK hooks are in [`examples/`](https://github.com/mughalhere/prompt-protection/tree/main/examples). They need no API key.
 
+### Ask instead of block when the agent looked up the recipient
+
+By default, the guard blocks an email or message when untrusted data reaches a destination the user did not name. One example is a recipient from a contact page the agent read. Set `lookedUpDestinations: 'ask'` to ask a human to confirm that email or message instead. This covers a looked-up recipient and a tainted body alike.
+
+```ts
+const guard = createGuard({ sinks: { send_email: 'email' }, lookedUpDestinations: 'ask' });
+
+const result = await generateText({
+  model,
+  prompt: userMessage,
+  tools: guard.wrapTools(tools),
+  toolApproval: guard.vercelToolApproval(), // the approver for a looked-up recipient
+});
+```
+
+The decision then carries the reason `looked-up-destination` and needs approval. The approval card names the tool that returned the address or text. Without an approver, `wrapTools` throws `ToolCallBlockedError`.
+
+Ask mode changes only email and message sinks. These calls stay blocked:
+
+- A network or unknown sink (`untrusted-to-exfil-sink`).
+- A file-write or exec sink (`untrusted-to-exec`).
+- A flow from a source that scored as injection (`injection-source-flow`).
+- Every lineage, envelope, handoff, plan, lock, drift, budget and approval-mismatch block.
+
 ## Python (Preview)
 
 A native Python port is a Preview tier package with no runtime dependencies. Install it with `pip install prompt-protection`, then import `prompt_protection`. It needs Python 3.10 or later.

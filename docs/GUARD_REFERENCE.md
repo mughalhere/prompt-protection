@@ -25,7 +25,7 @@ const guard = createGuard({ preset: 'balanced', sinks: { http_post: 'network' } 
 
 ## createGuard options
 
-`createGuard(options?: GuardOptions): Guard`. Every option is optional. `GuardOptions` has 19 keys of its own, listed first. It also extends `LoggingOptions`, which adds five more keys, listed after.
+`createGuard(options?: GuardOptions): Guard`. Every option is optional. `GuardOptions` has 20 keys of its own, listed first. It also extends `LoggingOptions`, which adds five more keys, listed after.
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
@@ -48,6 +48,7 @@ const guard = createGuard({ preset: 'balanced', sinks: { http_post: 'network' } 
 | `budgets` | `BudgetOptions` | off | Call, repeat, depth and cost limits. See [Budget options](#budget-options). |
 | `preset` | `'strict' \| 'balanced' \| 'permissive'` | none (same as `balanced`) | A bundle of defaults. Explicit options always win. |
 | `mode` | `'enforce' \| 'observe'` | `'enforce'` | `observe` records the verdict in `observedAction` and always allows. |
+| `lookedUpDestinations` | `'block' \| 'ask'` | `'block'` | `ask` confirms, instead of blocking, an email or message when untrusted data reaches the sink and the user did not name every destination. The reason is `looked-up-destination`. Network and unknown sinks still block with `untrusted-to-exfil-sink`. File-write and exec sinks still block with `untrusted-to-exec`. Any other value acts as `'block'`. |
 
 Logging keys inherited from `LoggingOptions`:
 
@@ -222,7 +223,8 @@ Flow kinds: `exact` (strength 1.0), `identifier` (0.9) and `content` (the contai
 | `handoff-untrusted` | block | A value from a sealed handoff that failed verification flows into a call. |
 | `injection-source-flow` | block | A source that itself scored as injection flows into an exfil or exec sink. |
 | `lineage-untrusted` | block | A value whose lineage reaches a `blocked` source flows into an exfil or exec sink. |
-| `untrusted-to-exfil-sink` | block | Untrusted data reaches a network, email, message or unknown sink and the user did not name every destination. |
+| `untrusted-to-exfil-sink` | block | Untrusted data reaches a network, email, message or unknown sink and the user did not name every destination. With ask mode, email and message sinks give `looked-up-destination` instead. |
+| `looked-up-destination` | confirm, ask mode only | With `lookedUpDestinations: 'ask'`, untrusted data reaches an email or message sink and the user did not name every destination. The decision needs approval. |
 | `untrusted-to-exec` | block | Untrusted data reaches an exec sink, or a payload or path reaches a file-write sink. |
 | `untrusted-to-payment` | confirm | Untrusted data reaches a payment sink. |
 | `payment-confirm` | confirm | Any call to a payment sink. |
@@ -232,6 +234,15 @@ Flow kinds: `exact` (strength 1.0), `identifier` (0.9) and `content` (the contai
 | `internal-error` | per `failMode` | The guard threw. |
 
 The strict preset adds `turn-untrusted-to-untrusted-destination` (confirm).
+
+Ask mode swaps only the built-in `untrusted-to-exfil-sink` policy for an email and message confirm. These verdicts do not change:
+
+- A network or unknown sink still blocks with `untrusted-to-exfil-sink`.
+- A file-write or exec sink still blocks with `untrusted-to-exec`.
+- A flow from a source that scored as injection still blocks with `injection-source-flow`.
+- Lineage, envelope, handoff, plan, lock, drift, budget and approval-mismatch blocks still block.
+
+Every preset keeps the built-in policy, so `lookedUpDestinations: 'ask'` works with `strict`, `balanced` and `permissive`. Under `permissive`, the ask-mode decision stays a confirmation. A custom `policies` list without the built-in policy has nothing to swap. In ask mode, the approval card reads `this address came from` or `this text came from`, followed by the tool name.
 
 The most severe verdict wins. Ties go to list order. A policy that throws blocks under `failMode: 'closed'` and is skipped under `'open'`.
 

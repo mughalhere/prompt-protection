@@ -74,7 +74,7 @@ from prompt_protection.guard.pin import (
     tool_identities,
     verify_tools,
 )
-from prompt_protection.guard.policy import DEFAULT_POLICIES
+from prompt_protection.guard.policy import DEFAULT_POLICIES, _with_looked_up_ask
 from prompt_protection.guard.presets import GuardPreset, resolve_preset
 from prompt_protection.guard.provenance import (
     FlowThresholds,
@@ -879,6 +879,7 @@ def create_guard(
     inherit: TaintHandoff | None = None,
     preset: GuardPreset | None = None,
     mode: Literal["enforce", "observe"] | None = None,
+    looked_up_destinations: Literal["block", "ask"] = "block",
 ) -> Guard:
     """Create a tool-call guard.
 
@@ -896,6 +897,8 @@ def create_guard(
     ``budgets``, ``min_containment`` and ``annotations_default``. An option that is not ``None`` beats the preset
     and an unknown preset raises ``TypeError``. ``mode="observe"`` returns ``allow`` for every call and keeps the
     verdict enforce mode would have applied in ``observed_action``.
+    ``looked_up_destinations="ask"`` confirms, instead of blocking, an email or message when untrusted data
+    reaches a destination the user did not name. Any other value behaves as ``"block"``.
     """
     forwarded = resolve_preset({k: v for k, v in locals().items() if k not in ("session", "inherit")})
     policies = forwarded.get("policies")
@@ -911,12 +914,15 @@ def create_guard(
     memory_cap = None if memory is None else memory.get("max_entries")
     trusted = tuple(s.lower() for s in trusted_identifiers or ())
     forwarded["trusted_identifiers"] = trusted
+    guard_policies = DEFAULT_POLICIES if policies is None else policies
+    if looked_up_destinations == "ask":
+        guard_policies = _with_looked_up_ask(guard_policies)
     guard = Guard(
         session=chosen,
         analyze_options=options,
         resolve_sink=create_sink_resolver(sinks),
         explicit_sink=_explicit_sink(sinks),
-        policies=DEFAULT_POLICIES if policies is None else policies,
+        policies=guard_policies,
         thresholds=FlowThresholds(
             DEFAULT_MIN_CONTAINMENT if min_containment is None else min_containment,
             DEFAULT_MIN_CHAR_CONTAINMENT if min_char_containment is None else min_char_containment,

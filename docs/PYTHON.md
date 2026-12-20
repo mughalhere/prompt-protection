@@ -13,7 +13,7 @@ pip install prompt-protection
 
 Import it as `prompt_protection`. The package is Preview tier and has no runtime dependencies. It needs Python 3.10 or later. CI tests Python 3.10 to 3.13, a range set on 2026-11-23. Its version moves in lockstep with the npm package.
 
-It has parity with the JS 4.6 minor and gives identical decisions on the published corpus. The API is synchronous. Results are dataclasses with snake_case fields. Each result has a `to_dict()` that emits the JS camelCase keys.
+It has parity with the JS 4.7 minor and gives identical decisions on the published corpus. The API is synchronous. Results are dataclasses with snake_case fields. Each result has a `to_dict()` that emits the JS camelCase keys.
 
 The quickstart, with its expected output, is in [python/README.md](../python/README.md#quickstart). It calls `create_guard`, `analyze_user_turn`, `taint` and `check_tool_call`.
 

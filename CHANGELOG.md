@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.7.0] - 2026-12-19
+
+The guard can now ask a human instead of blocking an email or message when untrusted data reaches a destination the user did not name. JS and Python ship together. The default is unchanged.
+
+### Added
+- **`lookedUpDestinations: 'ask'` (JS) and `looked_up_destinations="ask"` (Python).** The option is `'block'` by default. With `'ask'`, an email or message sink gets a confirmation instead of a block when untrusted data reaches a destination the user did not name. This covers a looked-up recipient and a tainted body alike. Any other value acts as `'block'`.
+- **Reason `looked-up-destination`.** The decision carries `requiresConfirmation: true`, so `wrapTools` runs the call only when an approver clears it. Without an approver, `wrapTools` throws `ToolCallBlockedError`.
+- **Approval card wording.** In ask mode, the card reads `this address came from` or `this text came from`, followed by the tool that returned the value.
+- **What stays a block.** Network and unknown sinks keep `untrusted-to-exfil-sink`. File-write and exec sinks keep `untrusted-to-exec`. A flow from a source that scored as injection stays blocked with `injection-source-flow`.
+- **Measured effect, AgentDojo replay, tuned configuration.** Of 97 legitimate tasks, blocked tasks fall from 23 to 2 and tasks needing confirmation rise from 11 to 32. Of 609 attack episodes, Blocked falls from 348 to 112 and Needs confirmation rises from 168 to 404. Allowed stays at 79. Without ask mode, the replay figures match 4.6.1.
+- **Docs.** The README has an "Ask instead of block when the agent looked up the recipient" section. `docs/GUARD_REFERENCE.md` and `python/README.md` document the option. See `docs/BENCHMARKS.md` for the measured effect on the AgentDojo replay.
+
 ## [4.6.1] - 2026-12-17
 
 Metadata and docs only. No code change in JS or Python.
