@@ -3,7 +3,7 @@ scikit-learn==1.9.1
 numpy==2.5.3
 scipy==1.18.1
 pandas==3.0.5
-pyarrow==25.0.1
+pyarrow==26.0.1
 datasets==5.0.1
 datasketch==2.0.0
 PyYAML==6.0.3
